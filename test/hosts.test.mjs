@@ -122,7 +122,6 @@ test("the standalone asteme_amend rests only on the request its session last rec
 
 test("the people list counts the lines of a notebook, in this store and in the others", async t => {
   const dir = await mkdtemp(join(tmpdir(), "asteme-hosts-"));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   await mkdir(join(dir, "me")); await mkdir(join(dir, "other"));
   const open = (name) => { const log = new Log(join(dir, name, "memory.sqlite")), core = new Notebook({ log, identity: scope, embed: situationEmbedder() }); return { log, core }; };
   const put = ({ log, core }, texts) => { texts.forEach((text, n) => { log.ingest(scope, "s", [{ seq: n, role: "user", kind: "user/message", content: text, occurredAt: Date.now() }]); }); const evs = log.events(scope, "s");
@@ -131,16 +130,17 @@ test("the people list counts the lines of a notebook, in this store and in the o
   put(mine, ["I live in Osaka.", "I like tea.", "I have a cat."]);
   put(other, ["I live in Kyoto.", "I like rice."]);
   other.log.close();
-  t.after(() => mine.log.close());
+  // Closed before the folder is removed: Windows does not remove a file that is open.
+  t.after(async () => { try { mine.log.close(); } catch { /* closed */ } await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const people = JSON.parse(JSON.stringify(await listPeople({ log: mine.log, directory: join(dir, "me") })));
   assert.deepEqual(people.map(p => [p.id, p.memories]), [["me", 3], ["other", 2]]);
 });
 
 test("starting over keeps what the person chose: private conversations, the default, projects left out and walled, never what was said", async t => {
   const dir = await mkdtemp(join(tmpdir(), "asteme-hosts-"));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const log = new Log(join(dir, "memory.sqlite")), core = new Notebook({ log, identity: scope, embed: situationEmbedder() });
-  t.after(() => { try { log.close(); } catch {} });
+  // Closed before the folder is removed: Windows does not remove a file that is open.
+  t.after(async () => { try { log.close(); } catch { /* closed */ } await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   core.setQuiet("hidden", true); core.setQuietByDefault(true); core.setProjectOff("q", true); core.setWall("w", true);
   log.save("session:s", { id: "s" });
   await resetAll({ log, core, directory: dir, config: {} });

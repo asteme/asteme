@@ -58,7 +58,7 @@ test("a store 0.13 kept cards in is read as a notebook on opening, with no model
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const dir = await mkdtemp(join(tmpdir(), "asteme-standalone-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await mkdtemp(join(tmpdir(), "asteme-standalone-"));
   const path = join(dir, "memory.sqlite"), identity = { userId: "local", agentId: "assistant" }, scope = { ...identity, projectId: "default" };
   const log = new Log(path), old = new Asteme({ log, identity, embed: situationEmbedder() });
   log.ingest(scope, "x", [{ seq: 0, role: "user", kind: "user/message", content: "We moved to Osaka last month.", occurredAt: log.now() }]);
@@ -66,7 +66,8 @@ test("a store 0.13 kept cards in is read as a notebook on opening, with no model
   old.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated", text: "Lives in Osaka", concrete: "Where they live", general: "Home", tested: "Stated", hypothesis: "None", about: "home", entities: [], evidence: [{ id: said.id, quote: "moved to Osaka" }] }], [said]);
   log.close();
   const brain = openBrain({ path, embed: situationEmbedder() });
-  t.after(() => brain.close());
+  // Closed before the folder is removed: Windows does not remove a file that is open.
+  t.after(async () => { brain.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   assert.deepEqual((await brain.search("Osaka")).lines.map(l => l.text), ["Lives in Osaka"]);
   assert.equal(brain.core.pages().length, 1);
 });

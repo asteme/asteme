@@ -3,6 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { setLanguage } from "./format.mjs";
 import { arrangeLines, byDay, findInNotebook, forgetPlan, gaveNothing, pagesOf, refusedWord, say, spanWord, wasShown, workWord } from "./words.mjs";
 import { en } from "./copy.mjs";
 
@@ -97,12 +99,14 @@ test("the days of the notebook's work are grouped newest first, and what the wor
   assert.equal(refusedWord(t, "a reason from the future"), en.refused_other, "a refusal the copy does not know is said plainly, not in the code's words");
   assert.equal(say(t, "lineBefore", { from: "Jan 12", to: "Feb 4" }), "Jan 12 to Feb 4, no longer so");
   assert.equal(spanWord(t, { from: "2026-01-12", until: "2026-02-01" }, true).startsWith("since "), true);
+  // Days are written in the panel's language once it is set (before that, in the system's): set here, whatever the machine's own language.
+  setLanguage("en");
   assert.match(spanWord(t, { from: "2026-01-12", ended: "2026-02-04" }, false), /^Jan 1[12], 2026 to Feb [34], 2026, no longer so$/);
 });
 
 test("every word the panel and the companion page ask for is in the copy, and every word in the copy is asked for", () => {
   const read = dir => readdirSync(dir).filter(f => /\.(jsx|mjs|js)$/.test(f) && !/^copy|test/.test(f)).map(f => readFileSync(`${dir}/${f}`, "utf8"));
-  const src = [...read(new URL("./", import.meta.url).pathname), ...read(new URL("../brain/page/", import.meta.url).pathname), readFileSync(new URL("../brain/server.mjs", import.meta.url), "utf8")].join("\n");
+  const src = [...read(fileURLToPath(new URL("./", import.meta.url))), ...read(fileURLToPath(new URL("../brain/page/", import.meta.url))), readFileSync(new URL("../brain/server.mjs", import.meta.url), "utf8")].join("\n");
   const asked = new Set();
   for (const m of src.matchAll(/\b(?:t|say|hostT|count)\(\s*(?:t\s*,\s*)?([^()]*(?:\([^()]*\)[^()]*)*)\)/g)) for (const q of m[1].matchAll(/["']([A-Za-z][\w]*)["']/g)) if (/[A-Z_]/.test(q[1]) && !q[1].endsWith("_")) asked.add(q[1]);
   for (const m of src.matchAll(/\[\s*"(did\w+)",\s*"\w+"\s*\]/g)) asked.add(m[1]);

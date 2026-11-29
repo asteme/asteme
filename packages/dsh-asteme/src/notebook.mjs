@@ -79,7 +79,7 @@ ${titles || "(none yet)"}
 
 ${pages || ""}
 
-Write what you would want to know next time. Leave out what only mattered for the task of the moment (a code question, a one-off lookup) unless it tells you something lasting about them. What you yourself told them that they are likely to come back to (a specific recommendation, a figure they will ask for again, a name, a plan you made together) may get a line too, marked as yours by its message: one or two from a conversation at most. Not your questions, not general advice, not what you said back of their own words. When you give a new version of something you told them before (a new plan, a new estimate), end the old line.
+Write what you would want to know next time. Leave out what only mattered for the task of the moment (a code question, a one-off lookup) unless it tells you something lasting about them. What you yourself told them that they are likely to come back to (a specific recommendation, a figure they will ask for again, a name, a plan you made together) may get a line too, marked as yours by its message: one or two from a conversation at most. Not your questions or what you still mean to ask, not general advice, not what you said back of their own words. When you give a new version of something you told them before (a new plan, a new estimate), end the old line.
 Rules:
 - Write only what was said. Quote the exact words you rely on, from one message, and give that message's id.
 - A daydream, a "what if", a joke is not a plan or a fact: leave it out, or write it as what it is.
@@ -89,7 +89,7 @@ Rules:
 - A standing ask (the user asks you, from now on, to do something whenever a kind of situation comes up) goes on the page "asks", with "when". Only the user's own words make one or end one.
 - Something that matters on a day (a promise you made, a plan, a deadline, an appointment) gets that day as "due", so that it comes to mind then.
 - A line about their health, money, or anything else they would not want brought up unasked gets "private" with its kind (health, money, privacy, security, credentials, or another word), and "about": one to three words naming the matter as they would say it ("blood pressure", "debt"). It is kept, and shown only when they use those words.
-- Write in the language the person speaks, page titles too.
+- Write in the language the person speaks, page titles too: for someone who speaks Japanese a page is 「住まい」 or 「仕事」, never "home" or "life".
 Return JSON: {"edits": [ ... ]} where each edit is one of:
 {"op": "add", "page": "<page id, or a new title>", "text": "<the line>", "when": "<for an ask: the situation>", "from": "YYYY-MM-DD", "until": "YYYY-MM-DD or null", "due": "YYYY-MM-DD or omit", "private": "<kind, or omit>", "about": ["<for a private line: the words of the matter>"], "source": "<message id>", "quote": "<exact words>"}
 {"op": "end", "page": "<page id>", "line": <line number>, "at": "YYYY-MM-DD (a later day than the message: it holds until then)", "source": "<message id>", "quote": "<exact words>", "why": "<short>"}

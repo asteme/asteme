@@ -1,12 +1,10 @@
 // In-memory stand-in for the asteme.* RPC actions, for the preview only.
 //
-// "From the core" is a snapshot the real core produced (see snapshot.mjs), with
-// the account and the source messages of every memory. The actions below change
+// "From the core" is a snapshot the real notebook produced (see snapshot.mjs), with
+// the account and the source messages of every line. The actions below change
 // it the way the plugin would, closely enough to try every control; they are
-// not the core, and what they compute (a new accessibility, for instance) is
-// left as it was.
+// not the core.
 import engine from './engine.snapshot.json';
-import sample from '../snapshot.sample.json';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -14,25 +12,26 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function empty() {
   const s = clone(engine.snapshot);
-  s.memory = { state: { items: [], sources: [] }, delivery: null };
-  s.learning = { ...s.learning, habits: [], history: [], candidates: [], sleep: { last: null, queued: [], episodes: [] } };
-  s.review = { unsure: [], stale: [], disputes: [] };
-  s.diagnosis = { at: s.diagnosis.at, outcomes: { deliveries: 0, assessed: 0, recorded: {}, waiting: [] },
-    sleep: { last: null, queued: {}, failed: 0, episodes: 0, standingOut: 0, signals: {}, idleBecause: ["no turn has been reflected on yet"] } };
-  s.prompt = s.prompt.split("\n").filter(line => !line.startsWith("Established habits") && !line.startsWith("- For a reader")).join("\n");
+  s.memory = { state: { items: [], sources: [] }, pages: [], asks: [], delivery: null };
+  s.learning = { notebook: { pages: 0, lines: 0, ended: 0, passed: 0, active: 0, asks: 0, due: 0, private: 0, fixed: 0, versions: 0 }, edits: { applied: { add: 0, end: 0, fix: 0 }, refused: {} }, days: [], sleep: { last: null, queued: [] } };
+  s.diagnosis = { at: s.diagnosis.at, notebook: s.learning.notebook, outcomes: { deliveries: 0, assessed: 0, recorded: {}, waiting: [] },
+    sleep: { last: null, queued: {}, failed: 0, episodes: 0, standingOut: 0, signals: {}, idleBecause: [], idle: [] }, reflection: { unread: 0, failing: [] }, health: s.diagnosis.health };
+  s.prompt = s.prompt.split("\n").filter(line => !line.startsWith("Standing asks.") && !line.startsWith("- When:")).join("\n");
   s.usage = { ...s.usage, calls: 0, tokens: 0 };
   return s;
 }
 const off = () => ({ ...clone(engine.snapshot), settings: { enabled: false, learningProvider: "", learningModel: "" } });
 const projects = () => ({ ...clone(engine.snapshot), projects: [{ id: "p", label: "default-workspace" }, { id: "notes", label: "research-notes" }] });
+// A project that keeps its lines to itself.
+const walled = () => ({ ...clone(engine.snapshot), wall: true });
 
 export const scenarios = {
-  engine: { label: 'From the core: three weeks of use', build: () => clone(engine.snapshot) },
-  empty: { label: 'Nothing remembered yet', build: empty },
+  engine: { label: 'From the notebook: six weeks of use', build: () => clone(engine.snapshot) },
+  empty: { label: 'Nothing written yet', build: empty },
   off: { label: 'Memory turned off', build: off },
   projects: { label: 'Two projects', build: projects },
-  sample: { label: 'A 0.7 backend (snapshot.sample.json)', build: () => clone(sample) },
-  stale: { label: 'Restart required', build: () => ({ ...clone(sample), memory: {} }) },
+  walled: { label: 'A project kept to itself', build: walled },
+  stale: { label: 'Restart required', build: () => ({ ...clone(engine.snapshot), memory: {} }) },
   down: { label: 'Load failure', build: null },
 };
 
@@ -42,14 +41,6 @@ export function createBackend(scenarioKey, { latency = 300, onFailed } = {}) {
   let failNext = false;
   const items = () => snap.memory.state.items;
   const find = id => items().find(item => item.id === id);
-  const live = item => !item.paused && ["active", "doubtful"].includes(item.status);
-  const review = () => {
-    if (!snap.review) return;
-    const ok = id => { const item = find(id); return item && live(item); };
-    snap.review = { unsure: items().filter(i => live(i) && i.status === "doubtful").map(i => i.id), stale: snap.review.stale.filter(id => ok(id) && find(id).status === "active"),
-      disputes: snap.review.disputes.filter(d => ok(d.a) && ok(d.b)) };
-  };
-  const bump = (item, patch) => Object.assign(item, patch, { revision: item.revision + 1 });
   return {
     failNextAction(value) { failNext = value; },
     async request(action, payload = {}) {
@@ -60,8 +51,7 @@ export function createBackend(scenarioKey, { latency = 300, onFailed } = {}) {
         const item = find(payload.item);
         if (!item) throw fail('missing', 'Unknown memory');
         const known = engine.why[item.id];
-        // A 0.7 backend has no account to give; the panel shows what the snapshot holds.
-        if (!known) throw fail('missing', 'This backend cannot explain a memory yet.');
+        if (!known) throw fail('missing', 'This backend cannot explain a line yet.');
         return { ...clone(known), item };
       }
       if (action === 'reclaim') { if (snap.keeping?.usage) snap.keeping.usage.store = 9.6e6; return { rows: 412, bytes: 9.4e6, freed: 9.6e6, store: 9.6e6 }; }
@@ -72,7 +62,6 @@ export function createBackend(scenarioKey, { latency = 300, onFailed } = {}) {
       }
       if (action === 'wall') { snap.wall = payload.on === true; return clone(snap); }
       if (action === 'people') return [{ id: 'a', current: true, name: snap.profile?.name || 'Asteme', userName: snap.profile?.userName || '', memories: 6 }, { id: 'b', current: false, name: 'Mira', userName: '', memories: 41 }];
-      if (action === 'judgeTest') return { ok: true, ms: 94, model: snap.judge?.model ?? 'jev-1.13.0' };
       if (action === 'export') {
         const files = { archive: ['archive.json'], diary: ['2026-11.md', '2026-12.md', 'memories.md'], report: ['report.md', 'report.json', 'evidence.json'] }[payload.kind];
         return { path: `${snap.keeping?.directory ?? '~'}/exports/asteme-${payload.kind}-2026-12-26T09-10-00`, files: files.map(name => ({ name, bytes: 20000 })), bytes: files.length * 20000 };
@@ -96,55 +85,23 @@ export function createBackend(scenarioKey, { latency = 300, onFailed } = {}) {
       } else if (action === 'memory') {
         const item = find(payload.item);
         if (!item) throw fail('missing', 'Memory changed. Refresh and try again.');
-        const now = new Date(snap.diagnosis?.at ?? Date.now()).toISOString();
-        if (payload.operation === 'pause') bump(item, { paused: true });
-        else if (payload.operation === 'resume') bump(item, { paused: false });
-        else if (payload.operation === 'confine') bump(item, { confined: true });
-        else if (payload.operation === 'release') bump(item, { confined: false });
-        else if (payload.operation === 'confirm') { bump(item, { status: 'active', lastCheckedAt: Date.parse(now) }); delete item.against; }
-        else if (payload.operation === 'retire') bump(item, { status: 'retired', closeReason: 'The user said it no longer holds', validUntil: now });
-        else if (payload.operation === 'reopen') { bump(item, { status: 'active' }); delete item.closeReason; delete item.validUntil; }
-        else {
-          // delete removes this one; forget removes everything resting on the same messages.
-          const gone = new Set(item.evidence.map(e => e.id));
-          snap.memory.state.items = items().filter(other => other !== item && (payload.operation === 'delete' || !other.evidence.some(e => gone.has(e.id))));
-          const left = new Set(items().map(i => i.id)), d = snap.memory.delivery;
-          if (d) { d.delivered = d.delivered.filter(i => left.has(i.id)); d.decisions = d.decisions.filter(x => left.has(x.id)); }
-        }
-        review();
-      } else if (action === 'feedback') {
+        // Forgetting erases the messages a line rests on, and with them every line that rests on any of them.
+        const gone = new Set(item.evidence.map(e => e.id));
+        snap.memory.state.items = items().filter(other => !other.evidence.some(e => gone.has(e.id)));
+        const left = new Set(items().map(i => i.pageId));
+        snap.memory.pages = snap.memory.pages.filter(p => left.has(p.id));
         const d = snap.memory.delivery;
-        d.outcomes = (d.outcomes ?? []).filter(o => o.item !== payload.item);
-        if (!payload.undo) d.outcomes.push({ item: payload.item, kind: payload.kind, by: 'user', reason: '' });
-        const item = find(payload.item);
-        if (!payload.undo && payload.kind === 'wrong' && item && item.status === 'active') bump(item, { status: 'doubtful', against: [{ id: 'panel', quote: '', reason: 'The user said this is wrong' }] });
-        review();
-      } else if (action === 'dispute') {
-        if (payload.keep !== 'both') { const dropped = find(payload.keep === payload.a ? payload.b : payload.a); bump(dropped, { status: 'superseded', supersededBy: payload.keep, closeReason: 'The user chose the other of two memories that disagreed' }); }
-        snap.review.disputes = snap.review.disputes.filter(d => !(d.a === payload.a && d.b === payload.b));
-        review();
+        if (d) d.pages = d.pages.map(p => ({ ...p, lines: p.lines.filter(l => items().some(i => i.id === l.id)) })).filter(p => p.lines.length);
+        const live = items().filter(i => i.status === 'active');
+        snap.learning.notebook = { ...snap.learning.notebook, lines: items().length, active: live.length, pages: left.size, ended: items().length - live.length };
       } else if (action === 'profile') {
         snap.profile = { ...snap.profile, ...payload.patch };
         const mine = !!(snap.profile.purpose || snap.profile.values?.length);
         if (snap.charter) snap.charter = mine
           ? { purpose: snap.profile.purpose || engine.snapshot.charter.purpose, values: snap.profile.values?.length ? snap.profile.values : engine.snapshot.charter.values, isDefault: false }
           : clone(engine.snapshot.charter);
-      } else if (action === 'habit') {
-        if (payload.restore) {
-          const habit = snap.learning.history.find(h => h.key === payload.key);
-          snap.learning.history = snap.learning.history.filter(h => h !== habit);
-          if (habit) snap.learning.habits.push({ ...habit, status: 'active', active: true });
-        } else {
-          const habit = snap.learning.habits.find(h => h.key === payload.key);
-          snap.learning.habits = snap.learning.habits.filter(h => h !== habit);
-          if (habit) snap.learning.history.push({ ...habit, status: 'demoted', active: false, demoteReason: 'Removed by the user' });
-        }
       } else if (action === 'settings') {
-        // As the backend does: the key is kept apart and only its presence is reported.
-        const { judgeKey, ...rest } = payload.patch;
-        snap.settings = { ...snap.settings, ...rest };
-        if (judgeKey !== undefined) snap.judgeKeySet = judgeKey !== '';
-        snap.judge = snap.judgeKeySet ? { model: snap.settings.judgeModel || 'jev-1.13.0', mode: snap.settings.judgeMode } : null;
+        snap.settings = { ...snap.settings, ...payload.patch };
       }
       return clone(snap);
     },

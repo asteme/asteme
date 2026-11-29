@@ -44,11 +44,10 @@ const place = (s) => {
     n = Math.sin(turn);
   return { x: p.x + (x - p.x) * c - (y - p.y) * n, y: p.y + (x - p.x) * n + (y - p.y) * c };
 };
-// What is joined by a line stands together, in the sky behind the conversation and among the stars alike. A lesson and the cases it was drawn from, a second
-// lesson drawn from one of the same cases, a lesson drawn from a lesson: each such family is walked outward from the oldest of them that others are drawn from
-// (the first star, if it is among them), and `place(star, beside, hub)` is called for every other member with the one it stands beside; `hub` says that others
-// are drawn from it in turn, so it wants room about it. The one the walk starts from keeps its own place. `lead`, where given, says which members a walk
-// starts from before any other.
+// What is joined by a line stands together, in the sky behind the conversation and among the stars alike. The lines of one page of the notebook are joined, each to the
+// one written before it (a long page, in runs, each run to the page's first line): each such page is walked outward from the first line of it (the first star, if it is
+// among them), and `place(star, beside, hub)` is called for every other member with the one it stands beside; `hub` says that others are joined to it in turn, so it
+// wants room about it. The one the walk starts from keeps its own place. `lead`, where given, says which members a walk starts from before any other.
 const families = (map, place, lead = null) => {
   const ties = new Map(),
     tie = (a, b) => {

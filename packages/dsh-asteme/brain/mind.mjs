@@ -8,7 +8,12 @@
 // (acp.mjs), and what comes back is something it read, never something the
 // user said. docs/BRAIN.md has the reasons.
 import { Log, profile, scopeKey } from "../src/log.mjs";
-import { Asteme, plain, accessibility, useStats } from "../src/core.mjs";
+import { Notebook } from "../src/notebook.mjs";
+import { plain } from "../src/archive.mjs";
+import { pageRaw } from "../src/memory.mjs";
+import { iso } from "../src/mind.mjs";
+import { contentWords } from "../src/recall.mjs";
+import { speakPrompt } from "../src/prompts.mjs";
 import { Wakefulness, EVERY } from "./wake.mjs";
 import { forVoice, plainWav } from "./voice.mjs";
 import { mkdirSync, writeFileSync, readFileSync, openSync, readSync, closeSync, existsSync, rmSync } from "node:fs";
@@ -31,10 +36,9 @@ export const DEFAULTS = {
   recent: 14,
   resultChars: 6000,
   presentChars: 12000,
-  earlier: 10,
   promptChars: 80000,
   // What every speaking call carries whatever is said: the rules, the charter, the shape of the answer. A test holds this to the real size, so the rules cannot grow past it unnoticed.
-  fixedChars: 25600,
+  fixedChars: 14000,
   candidateChars: 28000,
   fileBytes: 25000000,
   filesAtOnce: 6,
@@ -110,7 +114,6 @@ export function openMind({
   identity = { userId: "local", agentId: "assistant" },
   infer,
   embed,
-  judge = null,
   workers = {},
   models = null,
   hear = null,
@@ -122,7 +125,9 @@ export function openMind({
   if (typeof infer !== "function") throw new Error("The brain needs a model to think with");
   const cfg = { ...DEFAULTS, ...config };
   const log = shared?.log ?? new Log(path, now),
-    core = shared?.core ?? new Asteme({ log, identity, embed });
+    core = shared?.core ?? new Notebook({ log, identity, embed });
+  // A store the 0.13 cards were kept in comes in as lines of the notebook, once, with no model asked.
+  core.adoptOnOpen?.();
   const scope = { ...identity, projectId: "asteme" };
   // The conversation as stored, read once and then only what was added since. Everything that draws or decides from the whole conversation reads it
   // (fourteen places, three of them in every state the page asks for), and a conversation of a year is tens of thousands of records: read again
@@ -589,6 +594,37 @@ export function openMind({
   // What it keeps to bring up when the user is next around. No time is set on these; each is in its own words, from the moment it kept it.
   const held = () => (log.state("brain:mind", null) ?? []).filter((h) => h && typeof h.id === "string" && typeof h.about === "string");
 
+  // A line of the notebook as a star: what the user asked to be held to is a "lesson", a promise or plan on a day a "matter", the rest "noted". How bright
+  // it is says how much it matters now: asks always, what is due soon next, then what holds, by how recently it was written. A line that no longer holds is
+  // still a star, a faint one, so that what was before can be seen beside what is so now.
+  const star = (i) => ({
+    id: i.id,
+    kind: i.standing ? "lesson" : i.due ? "matter" : "noted",
+    ...(i.status === "active"
+      ? { strength: i.standing ? 1 : i.due ? 0.9 : Math.round((0.35 + 0.5 * Math.max(0, 1 - (log.now() - (i.learnedAt ?? 0)) / (365 * 86400000))) * 1000) / 1000 }
+      : { strength: 0.12, ended: true }),
+  });
+  // The sky: one star for each line. The lines of one page are joined, each to the one written before it, so that a page stands together as one constellation;
+  // a long page is joined in runs of eight, each run to the first line of the page, so that it spreads as a branching figure and not as one long thread.
+  const skyOf = (items, words = 240) => {
+    const before = new Map(),
+      page = new Map();
+    for (const i of [...items].sort((a, b) => (a.line ?? 0) - (b.line ?? 0))) {
+      const seen = page.get(i.pageId) ?? { head: i.id, n: 0, last: null };
+      if (seen.n > 0) before.set(i.id, seen.n % 8 === 0 ? seen.head : seen.last);
+      page.set(i.pageId, { head: seen.head, n: seen.n + 1, last: i.id });
+    }
+    const first = log.state("brain:born", null)?.star ?? 0;
+    return items.map((i) => ({
+      ...star(i),
+      text: i.sensitive?.length ? "" : cut(i.text, words),
+      private: !!i.sensitive?.length,
+      page: i.standing ? "" : i.page,
+      from: before.has(i.id) ? [before.get(i.id)] : [],
+      at: i.learnedAt,
+      ...(i.id === first ? { first: true } : {}),
+    }));
+  };
   // --- One moment of attention ---------------------------------------------------
   const think = async (request, present) => {
     // An earlier message that came with files says so, by name, where the model reads it.
@@ -607,26 +643,12 @@ export function openMind({
       acts = [];
     const zone = cfg.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     const here = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short", timeStyle: "short" }).format(new Date(log.now()));
-    // The conversation never ends and is never summarised away: every word of
-    // it stays in the store. What is in front of the model at one moment is
-    // the last few records, what memory brings, and this: one line for each
-    // earlier exchange that has been read into memory, so it knows where the
-    // conversation has been without carrying it.
-    const first = recent[0]?.occurredAt ?? log.now(),
-      shown = new Set(recent.map((e) => e.id));
-    const earlier = core
-      .episodes()
-      .filter((e) => e.sessionId === THREAD && e.scene && e.at < first && e.at > page && !(e.events ?? []).some((id) => shown.has(id)))
-      .sort((a, b) => a.at - b.at)
-      .slice(-cfg.earlier)
-      .map((e) => ({
-        at: new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short", timeStyle: "short" }).format(new Date(e.at)),
-        about: e.scene,
-      }));
+    // The conversation never ends and is never summarised away: every word of it stays in the store. What is in front of the model at one moment is
+    // the last few records and what memory brings: the pages of its notebook and the nearest rounds of the record, where an earlier exchange comes back
+    // word for word when what is said now is near it (or when it searches).
     const input = (found) => ({
       present,
       clock: { zone, here },
-      ...(earlier.length ? { earlier } : {}),
       ...(manner() ? { manner: manner().text } : {}),
       workers: Object.entries(workers).map(([name, w]) => ({ name, about: w.about ?? "" })),
       tasks: [...tasks.values()].slice(-8).map(brief),
@@ -664,20 +686,16 @@ export function openMind({
       ...(present.away ? { away: { from: new Date(present.away.from).toISOString(), to: new Date(present.away.to).toISOString() } } : {}),
       ...(found ? { found } : {}),
     });
-    const speak = (found) => ({
-      input: input(found),
-      draft: () => ({ reply, acts }),
-      heard: (a) => {
-        // What follows the reply belongs to that reply: a later answer that says the reply again says what follows it again, or that nothing does.
-        if (typeof a.reply === "string") {
-          reply = a.reply;
-          more = Array.isArray(a.more) ? a.more : [];
-        }
-        if (Array.isArray(a.acts)) acts = a.acts;
-      },
-    });
+    const heard = (a) => {
+      // What follows the reply belongs to that reply: a later answer that says the reply again says what follows it again, or that nothing does.
+      if (typeof a.reply === "string") {
+        reply = a.reply;
+        more = Array.isArray(a.more) ? a.more : [];
+      }
+      if (Array.isArray(a.acts)) acts = a.acts;
+    };
     // One moment has a ceiling. The length of the conversation does not add
-    // to a call: the records shown, the lines of `earlier` and the candidates
+    // to a call: the records shown and the notes
     // are each a fixed number of bounded pieces. What can be large is what
     // arrives at once: a long message and files with it. Those are fitted to
     // the model that speaks (seven tenths of its window when the host knows
@@ -706,39 +724,42 @@ export function openMind({
           f.cut = true;
         }
     }
-    let trace = await core.prepare({
-      request,
-      recent,
-      infer: model,
-      judge,
-      admission: judge ? "shadow" : "model",
-      reading: "one",
-      wide: { ids: new Set([request.id]), n: mine },
-      candidateChars,
-      speak: speak(),
-    });
+    // What it remembers is put in front of it by closeness, with no model asked: the pages of its notebook nearest to what is being said, and the
+    // nearest rounds of the record. One call then speaks, and names what to do.
+    const remember = async (found) => {
+      const trace = await core.prepare({ request, recent });
+      if (trace.private) return trace;
+      try {
+        const answer = await model(
+          "asteme-think",
+          speakPrompt({
+            now: iso(log.now()),
+            core: core.charter({ here: scope.projectId, present: request.content ?? "" }),
+            RAW: pageRaw(recent, 1200, { ids: new Set([request.id]), n: mine }),
+            ...(trace.text ? { notes: trace.text } : {}),
+            ...input(found),
+          }),
+          12000,
+        );
+        if (!answer || typeof answer !== "object") throw new Error("Invalid response");
+        heard(answer);
+        return trace;
+      } catch (e) {
+        return { ...trace, error: cut(e.message, 300) };
+      }
+    };
+    let trace = await remember();
     // Deliberate recall: once, and then it answers with what was found.
     const search = acts.find((a) => a?.act === "search" && typeof a.query === "string" && a.query.trim());
-    if (search && !trace.error) {
+    if (search && !trace.error && !trace.private) {
       const found = { query: cut(search.query, 200), ...(await core.seek(search.query, { here: scope.projectId })) };
       acts = acts.filter((a) => a !== search);
-      trace = await core.prepare({
-        request,
-        recent,
-        infer: model,
-        judge,
-        admission: judge ? "shadow" : "model",
-        reading: "one",
-        wide: { ids: new Set([request.id]), n: mine },
-        candidateChars,
-        speak: speak(found),
-      });
+      trace = await remember(found);
     }
-    // How the last calling of memories went, for whoever watches it grow: the time is recall's own, without the model.
+    // How the last calling of memory went, for whoever watches it grow: nothing is asked of a model for it.
     lastRecall = {
-      ms: trace.recallMs ?? null,
-      candidates: trace.candidates?.length ?? 0,
-      crowded: trace.crowded ?? 0,
+      ms: null,
+      pages: trace.pages?.length ?? 0,
       memories: core.items().length,
       at: log.now(),
     };
@@ -917,10 +938,7 @@ export function openMind({
         wrong(
           trace.private
             ? "Nothing was read: this conversation was marked as not remembered. The mark has been taken off; say it again."
-            : // With a judge beside the model, a call that fails is set aside so the judge can still admit memories; nothing then speaks. The reason is the call's, and is said.
-              trace.sceneError
-              ? `The model could not be reached: ${cut(trace.sceneError, 200)}. Your message is kept.`
-              : "Nothing came back from the model. Your message is kept; say it again.",
+            : "Nothing came back from the model. Your message is kept; say it again.",
         );
       const did = acts.map((a) => act(a, present)).filter(Boolean);
       const refused = did.filter((d) => d.refused);
@@ -943,7 +961,8 @@ export function openMind({
           at: said.occurredAt,
           id: said.id,
           ...with_,
-          used: trace.delivered.map((i) => ({ id: i.id, use: i.use, text: cut(i.text, 200) })),
+          // The pages of its notebook it had in front of it.
+          used: (trace.shown ?? []).map((p) => ({ id: p.id, use: "silent", text: cut(p.title, 200) })),
           // Rounds of earlier conversation it was given: what was said, and when.
           ...(trace.passages?.length ? { record: trace.passages.map((p) => ({ at: p.at, said: cut(p.said || p.replied, 200) })) } : {}),
         });
@@ -981,7 +1000,7 @@ export function openMind({
     }
   };
   // --- Quiet moments ---------------------------------------------------------------
-  // light: what just happened is read into memory. deep (asleep): outcomes and consolidation too.
+  // light: what just happened is written into the notebook. deep (asleep): the pages that changed are gone over too.
   const rest = async (depth) => {
     const before = core.items().length;
     try {
@@ -996,10 +1015,6 @@ export function openMind({
     if (turn) {
       await core.reflect(turn, model);
       return true;
-    }
-    if (core.outcomeCandidates(log.now(), { delay: depth === "deep" ? 0 : 60000 }).length) {
-      await core.outcomes({ infer: model, judge, mode: "shadow", ...(depth === "deep" ? { delay: 0 } : {}) });
-      return log.pending(identity, STAGE).length > 0;
     }
     // A little more of the record made searchable, until all of it is (a store from an earlier version has none of it indexed).
     if (await core.indexRecord().catch(() => 0)) return true;
@@ -1305,66 +1320,67 @@ export function openMind({
       emit({ type: "answered", id, allow: allow === true });
     },
     // --- What the page opens: a memory, the list, itself, what it has been doing ---
-    /** One memory in full, with the words it rests on. Asked for by the user, so a private one is shown. */
+    /** One line of the notebook in full, as the panel shows it: its page, the words it rests on, what ended it, how it changed. Asked for by the user, so a private one is shown. */
     memory(id) {
       const i = core.item(id);
       if (!i) throw new Error("Unknown memory");
       const why = core.why(id),
-        stats = useStats(
-          core.feedback().filter((f) => f.item === id),
-          i.revision,
-        );
+        line = core.page(i.pageId)?.lines.find((l) => l.n === i.line);
       return plain({
         id: i.id,
         revision: i.revision,
-        kind: i.kind === "concern" ? "matter" : i.level === "lesson" ? "lesson" : "noted",
+        kind: star(i).kind,
         text: i.text,
         private: !!i.sensitive?.length,
-        status: i.status,
-        paused: !!i.paused,
+        // A line that holds is "kept" and one that no longer does is "ended": nothing else is asked of the person about it, only whether to take it back.
+        status: i.status === "active" ? "kept" : "ended",
         grounds: core.grounds(i),
         at: i.learnedAt,
-        strength: accessibility(i, stats),
-        ...(i.closure?.when ? { closes: i.closure.when } : {}),
-        sources: (i.evidence ?? []).slice(-3).map((e) => {
+        strength: star(i).strength,
+        page: i.standing ? "" : i.page,
+        ...(i.until ? { until: i.until } : {}),
+        ...(i.due ? { due: i.due } : {}),
+        ...(i.endedAt ? { endedAt: i.endedAt, ended: { quote: cut(line?.ended?.quote ?? "", 300), why: cut(line?.ended?.why ?? "", 200) } } : {}),
+        // Every message the line rests on, once each: forgetting erases all of them, so all of them are told, whole (the quote is the part the line rests on).
+        sources: [...new Map((i.evidence ?? []).map((e) => [e.id, e])).values()].map((e) => {
           const ev = log.event(e.id);
-          return { quote: cut(e.quote, 300), role: ev?.role ?? "", at: ev?.occurredAt ?? null };
+          return { id: e.id, quote: cut(e.quote, 300), text: cut(ev?.content ?? e.quote, 1500), role: ev?.role ?? "", at: ev?.occurredAt ?? null };
         }),
-        helped: stats.helped,
-        uses: { helped: stats.helped, missed: stats.missed, irrelevant: stats.irrelevant, wrong: stats.wrong, unused: stats.unused },
+        // The other lines that rest on any of those messages: they go with them. A private one is named, not read out.
+        also: core
+          .items({ closed: true })
+          .filter((o) => o.id !== i.id && (o.evidence ?? []).some((e) => (i.evidence ?? []).some((x) => x.id === e.id)))
+          .map((o) => ({ id: o.id, text: o.sensitive?.length ? "" : cut(o.text, 200), private: !!o.sensitive?.length })),
+        // The lines those messages ended: once they are erased, those hold again.
+        back: core
+          .items({ closed: true })
+          .filter((o) => o.id !== i.id && (o.endedBy ?? []).some((id) => (i.evidence ?? []).some((x) => x.id === id)) && !(o.evidence ?? []).some((e) => (i.evidence ?? []).some((x) => x.id === e.id)))
+          .map((o) => ({ id: o.id, text: o.sensitive?.length ? "" : cut(o.text, 200), private: !!o.sensitive?.length })),
+        was: why?.was ?? [],
+        history: (why?.history ?? []).map((h) => ({ at: h.at, why: h.why, text: cut(h.text, 300), ended: h.ended })),
         why: !!why,
       });
     },
-    /** What the user does to one memory. The revision says which version they were looking at. */
+    /** What the user does to one line: take it back. Everything else about the notebook is Asteme's to keep in order. */
     async change(id, revision, what) {
       const item = core.items({ closed: true }).find((i) => i.id === id);
       if (!item || item.revision !== revision) throw new Error("That memory has changed. Look at it again.");
-      log.transaction(() => {
-        if (what === "confirm") core.userConfirm(id, revision);
-        else if (what === "retire") core.userRetire(id, revision, "");
-        else if (what === "pause" || what === "resume") {
-          core.write({ ...item, paused: what === "pause", revision: revision + 1 }, "User " + what);
-          core.propagate(id, what === "pause" ? "was paused by the user" : "was resumed by the user");
-        } else if (what === "forget") log.erase([...new Set(item.evidence.map((e) => e.id))]);
-        else throw new Error("Unknown change");
-      });
+      if (what !== "forget") throw new Error("Unknown change");
+      log.transaction(() => log.erase([...new Set(item.evidence.map((e) => e.id))]));
       // Forgetting is not finished while a copy made earlier still holds it.
-      if (what === "forget") await shared?.afterForget?.();
+      await shared?.afterForget?.();
       emit({ type: "learned", memories: core.items().length });
       return { done: what };
     },
-    settle(a, b, keep) {
-      core.userSettle(a, b, keep);
-      emit({ type: "learned", memories: core.items().length });
-      return { done: "settle" };
-    },
     find(query) {
-      const all = core.items().filter((i) => !i.paused),
+      const all = core.items({ closed: true }),
         brief = (i) => ({
           id: i.id,
-          kind: i.kind === "concern" ? "matter" : i.level === "lesson" ? "lesson" : "noted",
+          kind: star(i).kind,
           text: i.sensitive?.length ? "" : cut(i.text, 200),
           private: !!i.sensitive?.length,
+          page: i.standing ? "" : i.page,
+          ...(i.status === "active" ? {} : { ended: true }),
           at: i.learnedAt,
           ...(i.id === (log.state("brain:born", null)?.star ?? 0) ? { first: true } : {}),
         });
@@ -1376,14 +1392,18 @@ export function openMind({
             .slice(0, 60)
             .map(brief),
         );
-      // What the search ranks comes first, in its order; then whatever merely has the words in it, newest first. A page lists them a screen at a time, so there is room for many.
-      const ranked = core.search(q).understanding.map((u) => u.id),
-        rank = new Map(ranked.map((id, n) => [id, n])),
-        low = q.toLowerCase();
+      // Lines that say what was asked for come first, the one with most of its words first; then the newest. A page lists them a screen at a time, so there is room for many.
+      const words = [...contentWords(q)],
+        low = q.toLowerCase(),
+        score = (i) => {
+          const have = contentWords(`${i.page} ${i.text}`);
+          return words.filter((w) => have.has(w)).length + (`${i.page} ${i.text}`.toLowerCase().includes(low) ? 1 : 0);
+        };
       const hits = all
-        .filter((i) => rank.has(i.id) || i.text.toLowerCase().includes(low))
-        .sort((x, y) => (rank.get(x.id) ?? Infinity) - (rank.get(y.id) ?? Infinity) || (y.learnedAt ?? 0) - (x.learnedAt ?? 0));
-      return plain(hits.slice(0, 200).map(brief));
+        .map((i) => ({ i, s: score(i) }))
+        .filter((x) => x.s)
+        .sort((x, y) => y.s - x.s || (y.i.learnedAt ?? 0) - (x.i.learnedAt ?? 0));
+      return plain(hits.slice(0, 200).map((x) => brief(x.i)));
     },
     /** How the page looks for this person: a picture behind the sky, a colour, a text size. It travels with the person. */
     look(patch) {
@@ -1451,27 +1471,12 @@ export function openMind({
             const where = `beginning-${born.at}`;
             log.ingest(scope, where, [{ seq: 0, role: "user", kind: "user/message", content: given.join(" / "), occurredAt: log.now() }]);
             const e = log.events(scope, where).at(-1);
-            born.star =
-              core.apply(
-                [
-                  {
-                    op: "put",
-                    kind: "understanding",
-                    certainty: "explicit",
-                    reason:
-                      typeof patch.firstWhy === "string" && patch.firstWhy.trim() ? cut(patch.firstWhy.trim(), 120) : "Given when it was first woken",
-                    text: cut(patch.firstMemory.trim(), 200),
-                    about: "the day it was woken and given its name",
-                    concrete: "The user asks how it got its name, or about the day it was first woken",
-                    general: "Someone asks about its own beginning",
-                    tested: "It happened once",
-                    hypothesis: "",
-                    entities: [],
-                    evidence: [{ id: e.id, quote: e.content }],
-                  },
-                ],
-                [e],
-              ).applied[0]?.id ?? null;
+            const done = core.edit(
+              [{ op: "add", page: typeof patch.firstPage === "string" && patch.firstPage.trim() ? cut(patch.firstPage.trim(), 60) : "The day it was woken", text: cut(patch.firstMemory.trim(), 200), source: e.id, quote: e.content }],
+              [e],
+              "given when it was first woken",
+            ).applied[0];
+            born.star = done ? `${done.page}#${done.line}` : null;
           } catch {
             /* woken all the same, without a star */
           }
@@ -1569,9 +1574,6 @@ export function openMind({
         purpose: who.purpose ?? "",
         values: who.values ?? [],
         promises: who.commitments ?? [],
-        habits: Object.values(who.habits ?? {})
-          .map((h) => (typeof h === "string" ? h : h?.text))
-          .filter(Boolean),
       });
     },
     activity() {
@@ -1588,25 +1590,9 @@ export function openMind({
         lastSleep: d.sleep?.last ?? null,
       });
     },
-    /** Every memory in use, for the sky itself: what each is, how easily it comes to mind, when it was learned, what a lesson was drawn from. A private one has no words here. */
+    /** Every line of the notebook, for the sky itself: what each is, how bright it is now, which page it is on, when it was written. A private one has no words here. */
     sky() {
-      const outcomes = new Map();
-      for (const f of core.feedback()) (outcomes.get(f.item) ?? outcomes.set(f.item, []).get(f.item)).push(f);
-      return plain(
-        core
-          .items()
-          .filter((i) => !i.paused)
-          .map((i) => ({
-            id: i.id,
-            kind: i.kind === "concern" ? "matter" : i.level === "lesson" ? "lesson" : "noted",
-            text: i.sensitive?.length ? "" : cut(i.text, 120),
-            private: !!i.sensitive?.length,
-            strength: Math.round(accessibility(i, useStats(outcomes.get(i.id) ?? [], i.revision)) * 1000) / 1000,
-            from: i.premises ?? [],
-            at: i.learnedAt,
-            ...(i.id === (log.state("brain:born", null)?.star ?? 0) ? { first: true } : {}),
-          })),
-      );
+      return plain(skyOf(core.items({ closed: true }), 120));
     },
     listen(listener) {
       listeners.add(listener);
@@ -1647,44 +1633,18 @@ export function openMind({
           const e = id && byId.get(id);
           return e ? { id: e.id, role: e.role, words: cut(e.content, 140) } : null;
         };
-      const outcomes = new Map();
-      for (const f of core.feedback()) (outcomes.get(f.item) ?? outcomes.set(f.item, []).get(f.item)).push(f);
-      // Everything the page draws is a stored record: one star per memory in
-      // use, as bright as it comes to mind; a lesson is joined to its cases.
-      const sky = core
-        .items()
-        .filter((i) => !i.paused)
-        .map((i) => ({
-          id: i.id,
-          kind: i.kind === "concern" ? "matter" : i.level === "lesson" ? "lesson" : "noted",
-          text: i.sensitive?.length ? "" : cut(i.text, 240),
-          private: !!i.sensitive?.length,
-          strength: accessibility(i, useStats(outcomes.get(i.id) ?? [], i.revision)),
-          from: i.premises ?? [],
-          at: i.learnedAt,
-          ...(i.id === (log.state("brain:born", null)?.star ?? 0) ? { first: true } : {}),
-        }))
-        // A sky of thousands is a smear. The page is sent the four hundred that come to mind most easily; the count says how many there are.
-        .sort((a, b) => b.strength - a.strength)
+      // Everything the page draws is a stored record: one star per line of the notebook in use, as bright as it matters now.
+      const sky = skyOf(core.items({ closed: true }))
+        // A sky of thousands is a smear. The page is sent the four hundred that matter most now; the count says how many there are.
+        .sort((a, b) => b.strength - a.strength || (b.at ?? 0) - (a.at ?? 0))
         .slice(0, 400);
       // The names the user gave: what it is called, and what it calls them.
       const who = core.core();
-      // What it would like settled, a little at a time: asked in the conversation, not on a page of its own.
-      const r = core.review(),
-        textOf = (id) => {
-          const i = core.item(id);
-          return i && !i.sensitive?.length ? { id, revision: i.revision, text: cut(i.text, 240) } : null;
-        };
-      const review = [
-        ...r.disputes.map((d) => ({ kind: "dispute", a: textOf(d.a), b: textOf(d.b) })).filter((d) => d.a && d.b),
-        ...[...r.unsure, ...r.stale].map((id) => ({ kind: "check", item: textOf(id) })).filter((c) => c.item),
-      ].slice(0, 1);
       // Nothing said, nothing remembered and never woken: a store at its very beginning, a new one or one wiped clean.
       const fresh = !log.state("brain:born", null) && !thread().length && !core.items().length;
       return plain({
         fresh,
         born: !!log.state("brain:born", null),
-        review,
         look: log.state("brain:look", null) ?? {},
         manner: manner()?.text ?? "",
         face: log.state("brain:face", null),

@@ -50,7 +50,7 @@ function Preview() {
         <label><input type="checkbox" checked={failNext} onChange={e => setFailNext(e.target.checked)} /> Fail the next action</label>
       </div>
       <div className="pv-frame" style={{ width, ...THEMES[theme] }}>
-        <AstemePage key={scenario + language} model={model} t={t} />
+        <AstemePage key={scenario + language} model={model} t={t} openSession={() => true} canOpenSession={() => true} />
       </div>
     </>
   );

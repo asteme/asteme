@@ -1,8 +1,9 @@
-// Settings: the switch, the model, and the health of the background work.
+// Settings: rights and tools. What is remembered, what is kept and how to take it away,
+// which model does the background work, and how that work is doing.
 // Both controls apply as soon as they change.
 import React from "react";
 import { currentLanguage, formatBytes, formatDateTime, formatNumber, labelFor } from "./format.mjs";
-import { idleWord, say } from "./words.mjs";
+import { say } from "./words.mjs";
 import { arriveAt, setArriveAt } from "./arrive.mjs";
 import { Button, Confirm, Disclosure, Field, Notice, Section, Select, Spinner, Switch, Tabs, TextInput } from "./ui.jsx";
 
@@ -192,70 +193,18 @@ function Keeping({ snapshot: s, ctx }) {
 
 const modelValue = (provider, id) => JSON.stringify([provider, id]);
 
-// The quick judge: an outside decision model, so its address, model and key
-// are typed in by hand. The key is write-only: the panel is told whether one
-// is saved, never what it is.
-function Judge({ snapshot: s, ctx }) {
-  const { t, model, state, projectId } = ctx;
-  const v = s.settings;
-  const [key, setKey] = React.useState(""), [url, setUrl] = React.useState(v.judgeUrl ?? ""), [name, setName] = React.useState(v.judgeModel ?? "");
-  const [tested, setTested] = React.useState(null), [testing, setTesting] = React.useState(false);
-  const dirty = key !== "" || url !== (v.judgeUrl ?? "") || name !== (v.judgeModel ?? "");
-  const failed = state.error?.key?.startsWith("settings:judge") ? state.error : null;
-  const save = async patch => { setTested(null); await model.perform("settings", { patch, projectId }, { key: "settings:judge", notice: "saved" }); setKey(""); };
-  const test = async () => {
-    setTesting(true); setTested(null);
-    try { const r = await model.request("judgeTest", { projectId }); setTested({ ok: true, text: say(t, "judgeTestOk", { ms: r.ms, model: r.model }) }); }
-    catch (e) { setTested({ ok: false, text: e.message }); }
-    setTesting(false);
-  };
-  if (v.judgeMode === undefined) return null;   // an older backend
-  return (
-    <Disclosure label={t("judge")} aside={<span className="ast-disc__aside">{t(s.judge ? "stateOn" : "stateOff")}</span>}>
-      <p className="ast-section__lead">{t("judgeLead")}</p>
-      <p className="ast-hint ast-gap">{s.judge ? say(t, "judge_" + s.judge.mode, { model: s.judge.model }) : t("judgeOff")}</p>
-      {s.judge?.compared > 0 && <p className="ast-hint ast-gap">{say(t, "judgeAgreed", { agree: s.judge.agree, compared: s.judge.compared })} {t(s.judge.compared >= 30 && s.judge.agree / s.judge.compared >= 0.9 ? "judgeReady" : "judgeNotYet")}</p>}
-      <Field label={t("judgeKey")} hint={t(s.judgeKeySet ? "judgeKeySaved" : "judgeKeyHint")}>
-        <TextInput type="password" autoComplete="off" value={key} placeholder={s.judgeKeySet ? "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" : ""} onChange={e => setKey(e.target.value)} disabled={state.busy} />
-      </Field>
-      <Field label={t("judgeUrl")} hint={t("judgeUrlHint")}>
-        <TextInput value={url} placeholder="https://api.typesafe.ai/v1/systemone" onChange={e => setUrl(e.target.value)} disabled={state.busy} />
-      </Field>
-      <Field label={t("judgeModel")} hint={t("judgeModelHint")}>
-        <TextInput value={name} placeholder="jev-1.13.0" onChange={e => setName(e.target.value)} disabled={state.busy} />
-      </Field>
-      <Field label={t("judgeMode")} hint={t("judgeModeHint_" + v.judgeMode)}>
-        <Select value={v.judgeMode} disabled={state.busy} onChange={e => save({ judgeMode: e.target.value })}>
-          <option value="judge">{t("judgeMode_judge")}</option>
-          <option value="shadow">{t("judgeMode_shadow")}</option>
-          <option value="model">{t("judgeMode_model")}</option>
-        </Select>
-      </Field>
-      <p className="ast-hint">{t("judgePrivacy")}</p>
-      {failed && <Notice tone="danger" role="alert">{failed.message}</Notice>}
-      {tested && <Notice tone={tested.ok ? "success" : "danger"} role="status">{tested.text}</Notice>}
-      <div className="ast-actions">
-        <Button variant="primary" disabled={!dirty || state.busy} busy={state.busyKey === "settings:judge"} onClick={() => save({ judgeUrl: url, judgeModel: name, ...(key ? { judgeKey: key } : {}) })}>{t("saveChanges")}</Button>
-        <Button disabled={!s.judge || dirty || state.busy} busy={testing} onClick={test}>{t("judgeTest")}</Button>
-        {s.judgeKeySet && <Button variant="ghost" disabled={state.busy} onClick={() => save({ judgeKey: "" })}>{t("judgeKeyRemove")}</Button>}
-      </div>
-    </Disclosure>
-  );
-}
-
 // How long to wait for the model and how often to work in the background.
 // Shown in seconds, minutes and hours; stored as the backend counts them.
 const PACE = [
-  ["prepareTimeoutMs", 1000, "sec"], ["timeoutMs", 1000, "sec"], ["outcomeDelayMs", 1000, "sec"], ["sleepIntervalMs", 60000, "min"],
+  ["timeoutMs", 1000, "sec"], ["sleepIntervalMs", 60000, "min"],
   ["roundCalls", 1, "count"], ["roundEveryMs", 1000, "sec"], ["backupEveryHours", 1, "hours"], ["backupKeep", 1, "count"], ["exportKeep", 1, "count"],
 ];
 function Pace({ snapshot: s, ctx }) {
   const { t, model, state, projectId } = ctx;
   const v = s.settings, limits = s.limits;
-  const shown = k => PACE.find(p => p[0] === k)[1];
-  const start = () => Object.fromEntries(PACE.filter(([k]) => v[k] !== undefined).map(([k, unit]) => [k, String(v[k] / unit)]));
+    const start = () => Object.fromEntries(PACE.filter(([k]) => v[k] !== undefined && limits?.[k]).map(([k, unit]) => [k, String(v[k] / unit)]));
   const [draft, setDraft] = React.useState(start);
-  if (!limits || v.prepareTimeoutMs === undefined) return null;   // an older backend
+  if (!limits || !PACE.some(([k]) => v[k] !== undefined && limits[k])) return null;   // a backend that sends none of these
   const patch = {}, bad = {};
   for (const [k, unit] of PACE) {
     if (draft[k] === undefined) continue;
@@ -265,7 +214,7 @@ function Pace({ snapshot: s, ctx }) {
   }
   const dirty = Object.keys(patch).length > 0, invalid = Object.keys(bad).length > 0;
   const failed = state.error?.key === "settings:pace" ? state.error : null;
-  const defaults = () => setDraft(Object.fromEntries(PACE.map(([k, unit]) => [k, String(limits[k].default / unit)])));
+  const defaults = () => setDraft(Object.fromEntries(PACE.filter(([k]) => draft[k] !== undefined).map(([k, unit]) => [k, String(limits[k].default / unit)])));
   return (
     <Disclosure label={t("pace")}>
       <p className="ast-section__lead">{t("paceLead")}</p>
@@ -361,8 +310,6 @@ export function SettingsView({ snapshot: s, ctx, onTalkSettings }) {
   const listed = s.models.some(m => m.provider === v.learningProvider && m.id === v.learningModel);
   const d = s.diagnosis, h = d?.health;
   const slow = h && h.calls >= 4 && h.failed / h.calls >= 0.25;
-  // 0.8.0-alpha.2 sent sentences only; later versions send a code with each.
-  const idle = d?.sleep.idle?.map((i, n) => ({ ...i, text: d.sleep.idleBecause?.[n] })) ?? (d?.sleep.idleBecause ?? []).map(text => ({ code: text, text }));
 
   // The settings were one long column of nine parts. They are four short pages, each answering one question: what is remembered; how this is shown and which model
   // does the work; what is kept and how to take it away; and how it is doing. The first is where one arrives, since it is what people come to change.
@@ -443,7 +390,6 @@ export function SettingsView({ snapshot: s, ctx, onTalkSettings }) {
         </Field>
         {s.modelErrors.length > 0 && <Notice tone="warning" detail={s.modelErrors.join(", ")}>{t("catalogError")}</Notice>}
         {failed && failed.key !== "settings:enabled" && <Notice tone="danger" role="alert">{failed.message}</Notice>}
-        {v.judgeMode === undefined && <p className="ast-hint">{s.judge ? say(t, "judge_" + s.judge.mode, { model: s.judge.model }) : t("judgeOff")}</p>}
       </Section>}
 
       {group === "state" && <Section title={t("health")} aside={s.usage?.day}>
@@ -459,10 +405,7 @@ export function SettingsView({ snapshot: s, ctx, onTalkSettings }) {
         {d && (
           <ul className="ast-plain-list ast-soft">
             <li>{d.sleep.last ? say(t, "healthSlept", { when: formatDateTime(d.sleep.last) }) : t("healthNeverSlept")}</li>
-            <li>{say(t, "healthEpisodes", { n: d.sleep.episodes, out: d.sleep.standingOut })}</li>
-            <li>{say(t, "healthOutcomes", { done: d.outcomes.assessed, total: d.outcomes.deliveries, waiting: d.outcomes.waiting.length })}</li>
-            {d.sleep.failed > 0 && <li>{say(t, "healthFailed", { n: d.sleep.failed })}</li>}
-            {idle.map(i => <li key={i.code}>{idleWord(t, i)}</li>)}
+            {d.notebook && <li>{say(t, "healthNotebook", { lines: d.notebook.active, pages: d.notebook.pages, ended: d.notebook.ended })}</li>}
           </ul>
         )}
         {s.notice && <p className="ast-hint">{labelFor(t, s.notice, s.notice)}</p>}
@@ -474,9 +417,8 @@ export function SettingsView({ snapshot: s, ctx, onTalkSettings }) {
         {s.canTidy && <p className="ast-hint">{t("tidyHint")}</p>}
       </Section>}
       {group === "data" && <Keeping snapshot={s} ctx={ctx} />}
-      {group === "state" && v.judgeMode !== undefined && (
+      {group === "state" && (
         <Section title={t("advanced")} lead={t("advancedLead")}>
-          <Judge snapshot={s} ctx={ctx} />
           <Pace snapshot={s} ctx={ctx} />
           <Check snapshot={s} ctx={ctx} />
           <People ctx={ctx} />

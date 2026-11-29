@@ -25,69 +25,54 @@ export function operations(host) {
     });
     return { models, modelErrors: errors };
   };
+  // A line with no project (adopted from 0.13, say) is visible everywhere, so it is in every project's list and can be taken back from any.
+  const listedIn = (projectId, lineProject) => lineProject == null || lineProject === projectId;
   const carried = (projectId) => {
-    // How each item's uses have gone so far, and from which outcomes: derived, never stored.
-    const recall = host.core.recallState();
     // Which standing asks are in front of every reply in this project: only so many fit, and the list must not promise it of one that did not.
     // Nothing is in front where memory is off, where this project is left out, or where conversations are private unless one is switched on.
     const off = host.config.enabled === false || host.core.projectOff(projectId) || host.core.quietByDefault();
     const front = new Set(off ? [] : host.core.standingAsks({ here: projectId }).map(a => a.id));
-    const items = host.core.items({ closed: true }).filter(i => i.projectId === projectId)
-      .map(i => ({ ...i, grounds: host.core.grounds(i), ...recall.get(i.id), ...(i.standing ? { inFront: front.has(i.id), ...(off ? { frontOff: true } : {}) } : {}) }));
+    // Each line of the notebook is listed as a memory, with the page it is on.
+    // What a line rests on says which conversation each message was said in and when, and a line that ended says in whose words and why.
+    const said = id => { const e = host.log.event(id); return { session: e?.scope?.projectId === "asteme" ? null : e?.sessionId ?? null, at: e?.occurredAt ?? e?.observedAt ?? null, role: e?.role ?? null }; };
+    const items = host.core.items({ closed: true }).filter(i => listedIn(projectId, i.projectId))
+      .map(i => { const line = host.core.page(i.pageId)?.lines.find(l => l.n === i.line);
+        return { ...i, grounds: host.core.grounds(i), evidence: i.evidence.map(e => ({ ...e, ...said(e.id) })),
+          ...(line?.ended ? { ended: { at: line.ended.at, quote: line.ended.quote ?? "", why: line.ended.why ?? "", by: line.ended.sources?.[0] ? said(line.ended.sources[0]).role : null } } : {}),
+          ...(line?.was?.length ? { was: line.was } : {}), ...(line?.when ? { when: line.when } : {}),
+          ...(i.standing ? { inFront: front.has(i.id), ...(off ? { frontOff: true } : {}) } : {}) }; });
+    // The pages of this project, the one changed last first: each with when it last changed.
+    const notebook = host.core.pages().filter(p => p.lines.some(l => listedIn(projectId, l.project))).map(p => ({ id: p.id, title: p.title, standing: p.kind === "asks", at: p.at ?? 0 })).sort((a, b) => b.at - a.at);
     const trace = host.log.db.prepare(`SELECT a.data FROM attention a
       JOIN (SELECT id, data FROM events WHERE erased=0 UNION ALL SELECT id, data FROM received) e
         ON e.id=a.request
-      WHERE a.owner=? AND json_extract(a.data,'$.scene') IS NOT NULL
+      WHERE a.owner=? AND json_extract(a.data,'$.notebook')='read'
         AND json_extract(e.data,'$.scope.projectId')=?
         AND json_extract(e.data,'$.sessionId') NOT IN (SELECT value FROM json_each(?))
       ORDER BY a.rowid DESC LIMIT 1`).get(host.core.owner, projectId, JSON.stringify(host.log.state("excluded-sessions", [])));
     const delivery = trace && JSON.parse(trace.data);
-    // A round about a private matter said in another project is named, not shown, as a private memory from elsewhere is.
+    // A round about a private matter said in another project is named, not shown, as a private line from elsewhere is.
     const roundShown = p => { const from = host.log.event(p.events?.[0])?.scope?.projectId ?? null;
       return p.sensitive && from !== projectId ? { ...p, private: true, said: "", replied: "" } : { ...p, said: p.said ? p.said + (p.cutSaid ? " …" : "") : p.said }; };
-    // A reply here can use what was learned somewhere else: in another project, or in the conversation with Asteme itself.
-    // Those memories are not in this project's list, and they exist: they are named with the reply, so that it does not call them gone.
-    const here = new Set(items.map(i => i.id)), named = delivery ? [...(delivery.delivered ?? []), ...(delivery.decisions ?? []), ...(delivery.heldBack?.suppressed ?? [])].map(x => x.id).concat(delivery.undecided ?? [], delivery.inFront ?? []).filter(id => id && !here.has(id)) : [];
-    const elsewhere = named.length ? host.core.items({ closed: true }).filter(i => named.includes(i.id)).map(i => ({ id: i.id, text: i.sensitive?.length ? "" : i.text, private: !!i.sensitive?.length, projectId: i.projectId, where: host.log.state(`project-label:${i.projectId}`, null) ?? (i.projectId === "asteme" ? "Asteme" : null) })) : [];
+    // The pages the reply was given, with their lines as they stand now. A line learned in another project, or a private one, is named and not read out.
+    const pages = (delivery?.shown ?? []).map(s => host.core.page(s.id)).filter(Boolean).map(p => ({ id: p.id, title: p.title,
+      lines: p.lines.map(l => { const hidden = l.private && (l.project ?? null) !== projectId; return { id: `${p.id}#${l.n}`, text: hidden ? "" : l.text, private: !!l.private, from: l.from, ended: l.ended?.at ?? null, projectId: l.project ?? null }; }) }));
     return {
+      pages: notebook,
+      asks: host.core.standingAsks({ here: projectId }).map(a => ({ ...a, inFront: !off })),
       state: { items, sources: [...new Set(items.flatMap(i => i.evidence.map(e => e.id)))] },
       delivery: delivery ? { request: delivery.request, session: host.log.event(delivery.request)?.scope?.projectId === "asteme" ? null : host.log.event(delivery.request)?.sessionId ?? null,
         sessionPrivate: host.log.state(`private:${host.core.owner}:${host.log.event(delivery.request)?.sessionId}`, false) === true, asked: (host.log.event(delivery.request)?.content ?? "").slice(0, 400),
-        scene: delivery.scene, decisions: delivery.decisions, delivered: delivery.delivered, heldBack: delivery.heldBack,
-        // Rounds of earlier conversation the reply was given, as they were said: what the user said, and what was answered then.
-        passages: (delivery.passages ?? []).map(p => ({ ...roundShown(p) })).map(p => ({ id: p.id, at: p.at, use: p.use, private: p.private, said: p.said, replied: p.replied && (p.replied.length > 700 ? `${p.replied.slice(0, 700)} …` : p.replied), relevance: p.relevance, anchor: p.anchor, by: p.by, confidence: p.confidence })),
-        inFront: delivery.inFront ?? [], undecided: delivery.undecided, askedTwice: delivery.askedTwice, admittedBy: delivery.admittedBy, private: delivery.private,
-        // What is already known about how this reply's memories did, the user's own verdicts included.
-        outcomes: host.core.feedback().filter(f => f.request === delivery.request).map(f => ({ item: f.item, kind: f.kind, by: f.by ?? "model", reason: f.reason })),
-        elsewhere, text: delivery.text, error: delivery.error, at: delivery.at } : null,
+        // The pages put in front of the reply, the asks in front of it, and the rounds of earlier conversation it was given as they were said.
+        pages, inFront: delivery.inFront ?? [],
+        passages: (delivery.passages ?? []).map(p => ({ ...roundShown(p) })).map(p => ({ id: p.id, at: p.at, use: p.use, private: p.private, said: p.said, replied: p.replied && (p.replied.length > 700 ? `${p.replied.slice(0, 700)} …` : p.replied) })),
+        private: delivery.private, text: delivery.text, error: delivery.error, at: delivery.at } : null,
     };
   };
-  // Consolidation state: what the program considers promotable now, and what it already
-  // promoted, with the reason it kept. Read-only apart from the remove action.
-  const learning = () => {
-    const report = host.log.state("consolidate-last", null);
-    return {
-      habits: host.core.habitSummary().filter(h => h.active),
-      history: host.core.habitSummary().filter(h => !h.active),
-      candidates: host.core.promotable().map(c => ({
-        id: c.item.id, text: c.item.text, basis: c.basis,
-        helped: c.helped.length, corrections: c.corrections.length,
-      })),
-      demotions: host.core.demotable().map(d => ({ key: d.key, text: d.text, basis: d.basis })),
-      outcomes: {
-        pending: host.core.outcomeCandidates().length,
-        last: host.log.state("outcome-last", null),
-      },
-      last: report && { at: report.at, applied: report.applied, rejected: report.rejected, skipped: report.skipped ?? [], response: report.response ?? null },
-      // The last sleep cycle and what is queued for the next one, with reasons.
-      sleep: {
-        last: host.core.lastSleep(),
-        queued: host.core.jobs().map(j => ({ type: j.type, target: j.target, priority: j.priority, reasons: j.reasons ?? [] })),
-        episodes: host.core.episodes().sort((a, b) => b.salience - a.salience).slice(0, 12)
-          .map(e => ({ id: e.id, at: e.at, scene: e.scene, salience: e.salience, replays: e.replays, signals: e.signals.map(s => s.kind) })),
-      },
-    };
-  };
+  // What the notebook did on its own: counted, with what the code refused and why. There is nothing for the person to settle.
+  // Shown in a project: what another project keeps to itself is left out, and pages are named only when a line of them may be seen there.
+  const learning = projectId => ({ notebook: host.core.counts(), edits: host.core.edits(), days: host.core.activity({ here: projectId ?? null }),
+    sleep: { last: host.core.lastSleep(), queued: host.core.changed().filter(p => p.lines.some(l => host.core.visible(l, projectId ?? null))).map(p => ({ page: p.id, title: p.title })) } });
   const snapshot = async (projectId) => {
     // A project is listed while something is kept for it: a memory, or a
     // conversation from the last thirty days. A folder that no longer exists
@@ -113,23 +98,18 @@ export function operations(host) {
       profile: core,
       // The purpose and values in force: the user's own, or the defaults.
       charter: (({ purpose, values, charterIsDefault }) => ({ purpose, values, isDefault: charterIsDefault }))(host.core.charter()),
-      learning: learning(),
-      // What is waiting for the user, within this project.
-      review: (() => {
-        const mine = new Set(host.core.items({ closed: true }).filter(i => i.projectId === projectId).map(i => i.id)), r = host.core.review();
-        return { unsure: r.unsure.filter(id => mine.has(id)), stale: r.stale.filter(id => mine.has(id)), disputes: r.disputes.filter(d => mine.has(d.a) && mine.has(d.b)) };
-      })(),
+      learning: learning(projectId),
+      // Nothing waits for the user: the notebook is kept in order by Asteme itself. Kept as empty lists for a panel that still asks.
+      review: { unsure: [], stale: [], disputes: [] },
       // Why background work is or is not running, in counts.
-      diagnosis: host.core.diagnose(host.log.now(), { delay: host.config.outcomeDelayMs ?? 60000 }),
+      diagnosis: host.core.diagnose(host.log.now()),
       prompt: [personaPrompt(core, host.config.enabled === false || host.core.projectOff(projectId) || host.core.quietByDefault() ? [] : host.core.standingAsks({ here: projectId })), experiencePrompt].join("\n\n"),
       settings: host.settings(),
       usage: host.log.usage(host.identity),
       ...(await catalog()),
       pending: host.log.pending(host.identity, host.stage).length,
-      // Where copies are kept, and whether a judge is answering beside the model.
+      // Where copies are kept.
       keeping: host.directory ? { memories: host.core.items().length, copies: (await listBackups(host)).length + (await listSaved(host)).length, directory: host.directory, backups: (await listBackups(host)).slice(0, 8), saved: (await listSaved(host)).slice(0, 6), last: host.log.state("backup-last", null), every: host.config.backupEveryHours ?? 24, usage: await usage(host) } : null,
-      judge: host.judge ? { model: host.judge.model, mode: host.config.judgeMode, ...host.core.shadowAgreement() } : null,
-      judgeKeySet: !!host.judgeKey?.(),
       canTidy: typeof host.tidyNow === "function", canTalk: typeof host.openBrain === "function", wall: host.core.walled(projectId), projectOff: host.core.projectOff(projectId), quietDefault: host.core.quietByDefault(),
       selfcheck: { running: host.checking ? { done: host.checking.done, total: host.checking.total } : null, last: host.log.state("selfcheck", null) },
       limits: Object.fromEntries(Object.entries(TUNABLES).filter(([, r]) => r.type === "number").map(([k, r]) => [k, { min: r.min, max: r.max, default: DEFAULTS[k] }])),
@@ -139,11 +119,7 @@ export function operations(host) {
   };
   return async (action, p = {}) => {
     if (action === "settings") {
-      // judgeKey travels apart from the rest: it is stored under a private
-      // name, and an empty string removes it.
-      const { judgeKey, ...rest } = p.patch ?? {};
-      if (judgeKey !== undefined && (typeof judgeKey !== "string" || judgeKey.length > 500)) throw new Error("Invalid setting");
-      p = { ...p, patch: checkSettings(rest) };
+      p = { ...p, patch: checkSettings(p.patch ?? {}) };
       const next = { ...host.config, ...p.patch };
       if (!!next.learningProvider !== !!next.learningModel)
         throw new Error("Set both provider and model, or leave both blank");
@@ -158,8 +134,6 @@ export function operations(host) {
       }
       Object.assign(host.config, p.patch);
       host.log.save("settings", { ...host.log.state("settings", {}), ...p.patch });
-      if (judgeKey !== undefined) host.log.save("secret:judgeKey", judgeKey.trim());
-      if (judgeKey !== undefined || ["judgeUrl", "judgeModel"].some(k => k in p.patch)) host.setupJudge();
       host.breaker.failures = 0; host.breaker.until = 0;
       host.retryAt = 0;
       host.retries.clear();
@@ -167,17 +141,6 @@ export function operations(host) {
       host.notice = "";
       host.run(host.drain());
     } else if (action === "profile") profile(host.log, host.identity, p.patch);
-    else if (action === "habit") {
-      if (typeof p.key !== "string") throw new Error("Unknown habit");
-      if (p.restore === true) host.core.restoreHabit(p.key);
-      else host.core.forgetHabit(p.key);
-    }
-    else if (action === "feedback") {
-      // The user's own verdict on one memory in one reply.
-      if (p.undo === true) host.core.userOutcomeUndo(p.request, p.item);
-      else host.core.userOutcome(p.request, p.item, p.kind, p.note);
-    }
-    else if (action === "dispute") host.core.userSettle(p.a, p.b, p.keep);
     else if (action === "reclaim") { if (p.trim) await backupNow(host, "before-cleanup"); return reclaim(host, { trim: p.trim === true }); }
     else if (action === "selfcheck") host.selfcheck();
     else if (action === "wall") host.core.setWall(p.projectId, p.on === true);
@@ -186,13 +149,6 @@ export function operations(host) {
     else if (action === "private") { if (p.session === "thread") throw new Error("The conversation with Asteme is its memory and cannot be set aside"); host.core.setQuiet(p.session, p.on === true); }
     else if (action === "people") return listPeople(host);
     else if (action === "export") return writeExport(host, p.kind, { locale: p.locale, to: p.to });
-    else if (action === "judgeTest") {
-      // One small question, to show that the key, address and model work.
-      if (!host.judge) throw new Error("No judge is set up");
-      const started = Date.now();
-      const answers = await host.judge({ message: "Good morning" }, { ok: { type: "choice", instructions: "Is the message a greeting?", criteria: { yes: "It is a greeting", no: "It is not a greeting" } } });
-      return { ok: !!answers?.ok?.probabilities, ms: Date.now() - started, model: host.judge.model };
-    }
     else if (action === "import") return importFrom(host, { path: p.path, content: p.content, backup: p.backup });
     else if (action === "reveal") return reveal(host, p.path);
     else if (action === "tidy") host.tidyNow?.();
@@ -210,8 +166,10 @@ export function operations(host) {
       // The way of speaking for now, picked in the composer: the same one the conversation with Asteme shows.
       if (typeof p.manner === "string") { const text = p.manner.trim().slice(0, 300); host.log.save("brain:manner", text ? { text, until: null, at: host.log.now() } : null); }
       const projectId = known?.scope?.projectId;
-      return { enabled: host.config.enabled !== false, remembered: !host.core.quiet(id, projectId), projectOff: host.core.projectOff(projectId),
+      const state = { enabled: host.config.enabled !== false, remembered: !host.core.quiet(id, projectId), projectOff: host.core.projectOff(projectId),
         manner: mannerNow(host.log), manners: host.log.state("brain:manners", []) ?? [] };
+      // Asked by the Session panel beside the conversation: what was in front of this conversation's last reply, and what was written from it.
+      return p.detail === true && state.remembered && state.enabled && !state.projectOff ? { ...state, ...sessionDetail(host, id, projectId ?? null) } : state;
     }
     else if (action === "pick") return pick(host, p.kind);
     else if (action === "reset") {
@@ -232,24 +190,15 @@ export function operations(host) {
       return told;
     }
     else if (action === "memory") {
+      // The only thing the person does to a line is take it back: "forget" erases the messages it rests on, and with them the line and every kept version of its page.
       host.log.transaction(() => {
-        const item = host.core.items({ closed: true }).find(i => i.id === p.item && i.projectId === p.projectId);
+        const item = host.core.items({ closed: true }).find(i => i.id === p.item && listedIn(p.projectId, i.projectId));
         if (!item || item.revision !== p.revision) throw new Error("Memory changed. Refresh and try again.");
-        if (p.operation === "forget") host.log.erase([...new Set(item.evidence.map(e => e.id))]);
-        else if (p.operation === "delete") host.core.deletePaused(item);
-        else if (p.operation === "confirm") host.core.userConfirm(item.id, item.revision);
-        else if (p.operation === "retire") host.core.userRetire(item.id, item.revision, p.note);
-        else if (p.operation === "reopen") host.core.userReopen(item.id, item.revision);
-        else if (p.operation === "confine" || p.operation === "release") host.core.userConfine(item.id, item.revision, p.operation === "confine");
-        else if (p.operation === "pause" || p.operation === "resume") {
-          host.core.write({ ...item, paused: p.operation === "pause", revision: item.revision + 1 }, "User " + p.operation);
-          // What was drawn from it is looked at again during sleep.
-          host.core.propagate(item.id, p.operation === "pause" ? "was paused by the user" : "was resumed by the user");
-        } else throw new Error("Unknown memory operation");
+        if (p.operation !== "forget") throw new Error("Unknown memory operation");
+        host.log.erase([...new Set(item.evidence.map(e => e.id))]);
       });
-      // Forgetting is not finished while a copy made earlier still holds
-      // what was forgotten.
-      if (p.operation === "forget" && host.directory) await forgetCopies(host);
+      // Forgetting is not finished while a copy made earlier still holds what was forgotten.
+      if (host.directory) await forgetCopies(host);
     }
     else if (action === "sources") {
       const { state } = carried(p.projectId);
@@ -266,10 +215,34 @@ export function operations(host) {
   };
 }
 
+/**
+ * One conversation as the Session panel shows it: the pages, asks and rounds of the record put in front of its last reply (by title and count;
+ * a private line is named, not read out), and the lines the notebook rests on what was said in it, newest first.
+ */
+export function sessionDetail(host, sessionId, projectId) {
+  const trace = host.log.db.prepare(`SELECT a.data FROM attention a
+      JOIN (SELECT id, data FROM events WHERE erased=0 UNION ALL SELECT id, data FROM received) e ON e.id=a.request
+      WHERE a.owner=? AND json_extract(a.data,'$.notebook')='read' AND json_extract(e.data,'$.sessionId')=?
+      ORDER BY a.rowid DESC LIMIT 1`).get(host.core.owner, sessionId);
+  const read = trace ? JSON.parse(trace.data) : null;
+  const asks = read ? (read.inFront ?? []).map(a => host.core.item(a)).filter(Boolean) : [];
+  const reply = read && !read.private ? {
+    at: read.at ?? null,
+    pages: (read.shown ?? []).map(s => ({ id: s.id, title: host.core.page(s.id)?.title ?? s.title ?? "" })).filter(s => s.title),
+    asks: asks.map(i => ({ id: i.id, text: i.sensitive?.length ? "" : i.text, private: !!i.sensitive?.length })),
+    rounds: (read.passages ?? []).length,
+  } : null;
+  const mine = new Set(host.log.db.prepare("SELECT id FROM events WHERE erased=0 AND json_extract(data,'$.sessionId')=?").all(sessionId).map(r => r.id));
+  const written = host.core.pages().flatMap(p => p.lines.filter(l => l.sources.some(s => mine.has(s)) && host.core.visible(l, projectId)).map(l => ({ p, l })))
+    .sort((a, b) => (b.l.from ?? "").localeCompare(a.l.from ?? "") || b.l.n - a.l.n)
+    .map(({ p, l }) => ({ id: `${p.id}#${l.n}`, page: p.kind === "asks" ? "" : p.title, standing: p.kind === "asks", text: l.private ? "" : l.text, private: !!l.private, holds: host.core.holds(l) }));
+  return { reply, written: { count: written.length, newest: written.slice(0, 6) } };
+}
+
 export function registerSettings(ctx, host) {
   const request = operations(host);
   ctx.inject(["connection"], (child) => {
-    for (const action of ["snapshot", "settings", "profile", "habit", "sources", "memory", "why", "explain", "feedback", "dispute", "export", "import", "backup", "judgeTest", "wall", "people", "reclaim", "selfcheck", "reveal", "pick", "reset", "projectOff", "private", "privateDefault", "session", "tidy", "brain", "unseen"])
+    for (const action of ["snapshot", "settings", "profile", "sources", "memory", "why", "explain", "export", "import", "backup", "wall", "people", "reclaim", "selfcheck", "reveal", "pick", "reset", "projectOff", "private", "privateDefault", "session", "tidy", "brain", "unseen"])
       child.effect(
         () =>
           child.connection.fetch.register({

@@ -6,7 +6,6 @@
 // environment variable that holds it.
 //
 //   { "model": { "url": "https://api.deepseek.com/v1", "name": "deepseek-chat", "keyEnv": "DEEPSEEK_API_KEY", "headers": {}, "effort": "" },
-//     "judge": { "keyEnv": "JEV_API_KEY" },
 //     "voice": { "keyEnv": "DEEPSEEK_API_KEY" },
 //     "workers": { "dsh": { "command": "dsh", "args": ["acp"], "about": "A coding agent with files, a shell and a browser", "cwd": "/path/to/work" } },
 //     "store": "~/.asteme/memory.sqlite", "port": 4170, "language": "" }
@@ -19,7 +18,6 @@ import { chatModel } from "./model.mjs";
 import { serve } from "./server.mjs";
 import { deepseekVoice, speechVoice } from "./voice.mjs";
 import { localEmbeddings } from "../src/embedding.mjs";
-import { jevJudge } from "../src/jev.mjs";
 
 // asteme [--person <name>] [export <file> | import <file>]
 // A person is one store: memory, conversation, charter, pictures, everything.
@@ -61,10 +59,10 @@ if (command === "export" || command === "import") {
     process.exit(2);
   }
   const { Log } = await import("../src/log.mjs");
-  const { Asteme } = await import("../src/core.mjs");
+  const { Notebook } = await import("../src/notebook.mjs");
   const { writeFile } = await import("node:fs/promises");
   const log = new Log(store),
-    core = new Asteme({ log, identity: { userId: "local", agentId: "assistant" }, embed: localEmbeddings() });
+    core = new Notebook({ log, identity: { userId: "local", agentId: "assistant" }, embed: localEmbeddings() });
   if (command === "export") {
     await writeFile(resolve(home(target)), JSON.stringify(core.exportArchive()));
     console.log(
@@ -107,7 +105,6 @@ const mind = openMind({
     effort: config.model.effort ?? "",
   }),
   embed: localEmbeddings(),
-  judge: secret(config.judge?.keyEnv) ? jevJudge({ key: secret(config.judge.keyEnv) }) : null,
   // "voice": { "keyEnv": "DEEPSEEK_API_KEY" } lends DeepSeek's voice for reading replies aloud. Without it the device's own voice reads, which needs nothing.
   // With "url" it is any service of the "audio/speech" kind (OpenAI's, or a local server made to match it): { "url": "http://127.0.0.1:8880/v1", "model": "kokoro", "voices": ["af_heart"], "keyEnv": "" }.
   voice: config.voice?.url

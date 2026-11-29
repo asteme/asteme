@@ -130,6 +130,7 @@ const birth = (again = false) => {
           ? {
               born: true,
               firstMemory: first,
+              firstPage: say("brainBirthPage"),
               firstWhy: say("brainBirthWhy"),
               language: document.documentElement.lang || "en",
               greetIn: first && level !== "off" ? (calm ? 8600 : 11600) : 3200,

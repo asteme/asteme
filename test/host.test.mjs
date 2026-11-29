@@ -224,7 +224,7 @@ test("two copies made at the same instant are two files", async t => {
 // copy and every export beside it.
 test("what is forgotten is gone from the store's bytes and from every copy made before", async t => {
   const { Log } = await import("../src/log.mjs");
-  const { Asteme } = await import("../src/core.mjs");
+  const { Notebook } = await import("../src/notebook.mjs");
   const { readdir, readFile, stat } = await import("node:fs/promises");
   const { gunzipSync } = await import("node:zlib");
   const { operations } = await import("../plugin/settings.mjs");
@@ -236,16 +236,15 @@ test("what is forgotten is gone from the store's bytes and from every copy made 
   let clock = Date.parse("2026-11-10T09:00:00Z");
   const log = new Log(join(dir, "memory.sqlite"), () => clock);
   t.after(() => { try { log.close(); } catch {} });
-  const core = new Asteme({ log, identity: scope, embed: situationEmbedder() });
+  const core = new Notebook({ log, identity: scope, embed: situationEmbedder() });
   const SECRET = "zebra-quartz-0451 is the door code at my mother's flat";
   log.ingest(scope, "s", [{ seq: 0, role: "user", kind: "user/message", content: SECRET, occurredAt: clock, metadata: { messageId: "m0" } },
     { seq: 1, role: "user", kind: "user/message", content: DIRECTOR.text, occurredAt: clock, metadata: { messageId: "m1" } }]);
   const [secret, other] = log.events(scope, "s");
-  const learn = (e, fields) => core.item(core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated by the user", tested: "Once", hypothesis: "",
-    entities: [], evidence: [{ id: e.id, quote: e.content }], ...fields }], [e]).applied[0].id);
-  const item = learn(secret, { text: "The door code at the user's mother's flat is zebra-quartz-0451", about: "door code", concrete: "Visiting the flat", general: "Entering a place that needs a code" });
-  learn(other, DIRECTOR);
-  const host = { log, core, directory: dir, config: { enabled: true }, identity: scope, judge: null,
+  const learn = (e, text, page) => core.item(core.edit([{ op: "add", page, text, source: e.id, quote: e.content }], [e], "test").applied.map(a => `${a.page}#${a.line}`)[0]);
+  const item = learn(secret, "The door code at the user's mother's flat is zebra-quartz-0451", "Mother's flat");
+  learn(other, DIRECTOR.text, "Director");
+  const host = { log, core, directory: dir, config: { enabled: true }, identity: scope,
     settings() { return { enabled: true }; }, ctx: { llm: { listProviders: () => [], listModels: async () => [] } }, run: p => p, drain: async () => {} };
   await backupNow(host, "auto"); await backupNow(host, "manual");
   await writeExport(host, "archive"); await writeExport(host, "diary"); await writeExport(host, "report");
@@ -321,7 +320,7 @@ test("saved copies are listed for one-click import, and only Asteme's own folder
 
 test("starting over erases everything from the store's bytes and its copies, keeps the settings, and does not read old conversations again", async t => {
   const { Log } = await import("../src/log.mjs");
-  const { Asteme } = await import("../src/core.mjs");
+  const { Notebook } = await import("../src/notebook.mjs");
   const { resetAll, writeExport } = await import("../plugin/files.mjs");
   const { readdir, readFile, stat } = await import("node:fs/promises");
   const { gunzipSync } = await import("node:zlib");
@@ -331,13 +330,12 @@ test("starting over erases everything from the store's bytes and its copies, kee
   t.after(async () => { try { log.close(); } catch {} await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const log = new Log(join(dir, "memory.sqlite"));
   t.after(() => { try { log.close(); } catch {} });
-  const core = new Asteme({ log, identity: scope, embed: situationEmbedder() });
-  const host = { log, core, directory: dir, config: {}, readings: new Map([["r", 1]]) };
+  const core = new Notebook({ log, identity: scope, embed: situationEmbedder() });
+  const host = { log, core, directory: dir, config: {} };
   log.save("settings", { enabled: true, language: "ja" }); log.save("secret:judgeKey", "k"); log.save("session:s", { id: "s", cwd: "/x" });
   log.ingest(scope, "s", [{ seq: 0, role: "user", kind: "user/message", content: "cobalt-heron-3141 is the alarm code", occurredAt: Date.now(), metadata: { messageId: "m0" } }]);
   const said = log.events(scope, "s")[0];
-  core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated", text: "The alarm code is cobalt-heron-3141", about: "alarm", concrete: "Arming the alarm",
-    general: "Using a code", tested: "Once", hypothesis: "", entities: [], evidence: [{ id: said.id, quote: said.content }] }], [said]);
+  core.edit([{ op: "add", page: "Alarm", text: "The alarm code is cobalt-heron-3141", source: said.id, quote: said.content }], [said], "test");
   await backupNow(host, "auto"); await writeExport(host, "archive");
   const result = await resetAll(host);
   assert.deepEqual([result.memories, result.records, result.copies], [1, 1, 2]);
@@ -350,7 +348,7 @@ test("starting over erases everything from the store's bytes and its copies, kee
   } };
   await walk(dir);
   assert.deepEqual(found, [], "no file under the store's folder still holds it");
-  assert.deepEqual([core.items().length, log.events(scope, "s").length, host.readings.size], [0, 0, 0]);
+  assert.deepEqual([core.items().length, core.pages().length, log.events(scope, "s").length], [0, 0, 0]);
   assert.deepEqual([log.state("settings").language, log.state("secret:judgeKey"), log.state("session:s", null)], ["ja", "k", null], "settings stay; what described a conversation goes");
   // The same conversation, offered again by the host, is not read in a second time.
   assert.equal(log.ingest(scope, "s", [{ seq: 0, role: "user", kind: "user/message", content: "cobalt-heron-3141 is the alarm code", occurredAt: Date.now() }]), 1);

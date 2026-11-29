@@ -258,3 +258,19 @@ ${speakRules}
 export const reviseBody = `You have already drafted INPUT.draft before these candidates came to mind. Besides the decisions, return "reply", "more" and "acts" as they should be now: unchanged if none of these candidates bears on them.
 ${speakRules}
 `;
+
+// The one who is talked to, speaking from its own notebook. Nothing is read or decided before this: the pages nearest to what is being said, and the
+// nearest rounds of the record, are put in front of it by closeness (src/notebook.mjs), and the same call speaks and names what to do.
+const swap = (text, from, to) => { if (!text.includes(from)) throw new Error("speakRules changed: the notebook's version needs updating"); return text.replace(from, () => to); };
+const notebookRules = [
+  ["when you know something was said that neither the candidates nor INPUT.record hold.", "when you know something was said that INPUT.notes does not hold."],
+  ["INPUT.record, when present, holds rounds of earlier conversations nearest to what is being said now: the day (on), what the user said and what you answered. Decide about each with the candidates, by its id. It is what was said, word for word, where a memory is what was made of it; what you answered then may have been wrong. One marked sensitive is about a private matter: draw on it only when what they say now raises that matter themselves, and then openly; you do not bring a private matter up first.",
+    "INPUT.notes, when present, is what you remember of this person, put in front of you by closeness to what is being said: your own notebook (pages of dated lines you wrote from what they said; a line that says it is no longer so is what was true before, not now; a line marked [what you said] was said by you, not by them) and rounds of earlier conversations, word for word, with the day each was said and what you answered then, which may have been wrong. Of two things that disagree, the later day is how it stood last, unless the question is about the earlier time. Use what this moment needs, quietly, and leave the rest. A private matter in it (their health, money, anything they would not want brought up) is drawn on only when what they say now raises that matter themselves, and then openly; you do not bring one up first."],
+  ["INPUT.earlier, when present, says where this conversation has been before the records you are shown: one line for each earlier exchange, oldest first, with its time in the user's zone. The words of those exchanges are not in front of you. When the user refers back to one of them and you need what was actually said, search for it; do not fill it in from the line.\n", ""],
+  ["The memories you decide to use shape reply and acts exactly as their decisions say: silent means used without mentioning the past, mention means said briefly, check means asked.", ""],
+].reduce((text, [from, to]) => swap(text, from, to), speakRules);
+export const speakPrompt = (input) => `Speak and act, in one answer.
+${notebookRules}
+Return ONE JSON object: {"reply":"...","more":[],"acts":[]}
+${sources}
+INPUT:${JSON.stringify(input)}`;

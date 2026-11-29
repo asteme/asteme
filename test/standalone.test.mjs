@@ -9,17 +9,14 @@ import { situationEmbedder, scripted } from "./helpers.mjs";
 const SAID = "For this director, lead with the decision";
 function brainWith(t, extra = {}) {
   let clock = Date.parse("2026-11-10T09:00:00Z");
-  const infer = scripted({
-    scene: input => ({ scene: /director/.test(input.RAW.at(-1).text) ? "Writing a memo for the director" : "A greeting with no task", need: "", entities: [] }),
-    read: input => ({ scene: /director/.test(input.RAW.at(-1).text) ? "Writing a memo for the director" : "A greeting with no task", need: "", entities: [],
-      decisions: input.candidates.map(c => ({ id: c.id, use: "silent", reason: "The memo is for the director", anchor: "memo for the director" })) }),
-    select: input => ({ decisions: input.candidates.map(c => ({ id: c.id, use: "silent", reason: "The memo is for the director", anchor: "memo for the director" })) }),
-    reflect: input => ({ feedback: [], changes: input.RAW.filter(r => r.role === "user" && r.text === SAID).map(r => ({ op: "put", kind: "understanding", certainty: "explicit",
-      text: "Lead with the decision for this director", reason: "Stated by the user", concrete: "Writing a memo for the director", general: "Writing a document for a busy decision maker",
-      tested: "One occasion", hypothesis: "Other documents are untested", about: "how this director reads", entities: [], evidence: [{ id: r.id, quote: r.text }] })) }),
-    outcome: { feedback: [] },
-  });
-  const brain = openBrain({ infer, embed: situationEmbedder(), now: () => (clock += 60000), ...extra });
+  // The notebook is written from what was said: the model's edits name the message and quote it, and the code checks the quote.
+  const infer = scripted({ dream: { edits: [] } });
+  const wrote = async (purpose, prompt, tokens) => {
+    if (purpose !== "asteme-write") return infer(purpose, prompt, tokens);
+    const said = [...prompt.matchAll(/\[([^\]]+)\] [\d-]+ User: (.+)/g)].find(m => m[2] === SAID);
+    return { edits: said ? [{ op: "add", page: "How this director reads", text: "Lead with the decision for this director", source: said[1], quote: "lead with the decision" }] : [] };
+  };
+  const brain = openBrain({ infer: wrote, embed: situationEmbedder(), now: () => (clock += 60000), ...extra });
   t.after(() => brain.close());
   return brain;
 }
@@ -27,28 +24,51 @@ function brainWith(t, extra = {}) {
 test("an agent with no host can teach it, rest, and be reminded in a later conversation", async t => {
   const brain = brainWith(t);
   const first = await brain.recall({ session: "a", message: SAID });
-  assert.deepEqual([first.note, first.items], ["", []]);
+  assert.deepEqual([first.note, first.pages], ["", []]);
   brain.observe({ session: "a", reply: "Understood." });
   const rest = await brain.rest();
   assert.deepEqual([rest.reflected, rest.errors], [1, []]);
   const later = await brain.recall({ session: "b", message: "Draft the budget memo for the director" });
-  assert.match(later.note, /Lead with the decision for this director/);
-  assert.equal(later.items.length, 1);
-  assert.equal(brain.feedback({ request: later.request, item: later.items[0].id, kind: "helped" }).by, "user");
-  assert.equal((await brain.search("director")).understanding.length, 1);
+  assert.match(later.note, /## How this director reads\n- Lead with the decision for this director \(since 2026-11-10\)/);
+  assert.deepEqual(later.pages, ["How this director reads"]);
+  const found = await brain.search("director");
+  assert.deepEqual(found.lines.map(l => l.text), ["Lead with the decision for this director"]);
+  assert.deepEqual(brain.why(found.lines[0].id).supports.map(s => s.quote), ["lead with the decision"]);
+  // The user, in a later message, asks for it to be put right; that message is what the change rests on.
+  const fix = await brain.recall({ session: "b", message: "Correct that: for this director, lead with the numbers" });
+  assert.deepEqual(brain.amend({ request: fix.request, id: found.lines[0].id, action: "correct", text: "Lead with the numbers for this director" }), { corrected: true, id: found.lines[0].id });
+  assert.equal((await brain.search("numbers")).lines[0].text, "Lead with the numbers for this director");
   assert.equal(brain.diagnose().health.calls > 0, true, "its own calls are in the journal");
 });
 
-test("with a judge and no generative model it can still be reminded of what it already knows", async t => {
+test("with no generative model it can still be reminded of what it already knows, and nothing is asked of a model to do so", async t => {
   const teacher = brainWith(t);
   await teacher.recall({ session: "a", message: SAID }); teacher.observe({ session: "a", reply: "Understood." }); await teacher.rest();
-  const judge = async (_state, questions) => Object.fromEntries(Object.keys(questions).map(k => [k, { probabilities: { mention: 0.05, silent: 0.9, leave: 0.05 } }]));
-  const reader = openBrain({ embed: situationEmbedder(), judge });
+  const reader = openBrain({ embed: situationEmbedder() });
   t.after(() => reader.close());
   reader.importArchive(JSON.parse(JSON.stringify(teacher.exportArchive())));
   const told = await reader.recall({ session: "c", message: "Writing a memo for the director about hiring" });
-  assert.deepEqual([told.items.length, told.error], [1, null]);
-  assert.deepEqual((await reader.rest()).errors, []);
+  assert.deepEqual([told.pages, told.error], [["How this director reads"], null]);
+  assert.deepEqual((await reader.rest()).errors, [], "nothing new is written without a model, and that is not a failure");
+});
+
+test("a store 0.13 kept cards in is read as a notebook on opening, with no model asked", async t => {
+  const { Log } = await import("../src/log.mjs");
+  const { Asteme } = await import("../src/core.mjs");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "asteme-standalone-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "memory.sqlite"), identity = { userId: "local", agentId: "assistant" }, scope = { ...identity, projectId: "default" };
+  const log = new Log(path), old = new Asteme({ log, identity, embed: situationEmbedder() });
+  log.ingest(scope, "x", [{ seq: 0, role: "user", kind: "user/message", content: "We moved to Osaka last month.", occurredAt: log.now() }]);
+  const said = log.events(scope, "x")[0];
+  old.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated", text: "Lives in Osaka", concrete: "Where they live", general: "Home", tested: "Stated", hypothesis: "None", about: "home", entities: [], evidence: [{ id: said.id, quote: "moved to Osaka" }] }], [said]);
+  log.close();
+  const brain = openBrain({ path, embed: situationEmbedder() });
+  t.after(() => brain.close());
+  assert.deepEqual((await brain.search("Osaka")).lines.map(l => l.text), ["Lives in Osaka"]);
+  assert.equal(brain.core.pages().length, 1);
 });
 
 test("the MCP server lists its tools and answers calls line by line", async t => {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { Log } from "../src/log.mjs";
 import { Asteme, isRound } from "../src/core.mjs";
 import { personaPrompt } from "../plugin/prompt.mjs";
-import { world, scripted, scope, situationEmbedder, DIRECTOR } from "./helpers.mjs";
+import { world, scripted, scope, situationEmbedder, notebookWorld, DIRECTOR } from "./helpers.mjs";
 
 const scene = (text, select, calls) => scripted({ scene: { scene: text, need: "", entities: [] }, select }, calls);
 const roundOf = e => `round:${e.id}`;
@@ -180,17 +180,16 @@ test("more standing asks than fit are not lost: the newest stand in front, and t
 
 test("the panel says of a standing ask that it is in front only when it is, and shows a reply that drew on the record alone as having used it", async t => {
   const { operations } = await import("../plugin/settings.mjs");
-  const { recallWord, inFront, standingOver, gaveNothing } = await import("../client/words.mjs");
-  const w = world(t);
-  const ids = [];
+  const { askFrontWord, inFront, standingOver, gaveNothing } = await import("../client/words.mjs");
+  const w = notebookWorld(t);
+  const asks = [];
   for (let n = 0; n < 30; n++) {
-    const e = w.say(`From now on, when I ask about topic ${n}, answer in one line`, `s${n}`); w.tick(60000);
-    ids.push(w.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", standing: true, reason: "Asked", text: `Answer about topic ${n} in one line`, concrete: `The user asks about topic ${n}`,
-      general: `A question on subject ${n}`, tested: "Stated", hypothesis: "None", about: `topic ${n}`, entities: [], evidence: w.quote(e) }], [e]).applied[0].id);
+    const e = w.say(`From now on, when I ask about topic ${n}, answer in one line`, `s${n}`); w.end(`s${n}`); w.tick(0.01);
+    asks.push({ op: "add", page: "asks", when: `The user asks about topic ${n}`, text: `Answer about topic ${n} in one line`, source: e.id, quote: "answer in one line" });
   }
-  const plainFact = w.say("The office moved to the fourth floor", "f");
-  const fact = w.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Said", text: "The office is on the fourth floor", concrete: "Someone asks where the office is",
-    general: "Finding the office", tested: "Stated", hypothesis: "None", about: "office", entities: [], evidence: w.quote(plainFact) }], [plainFact]).applied[0].id;
+  const plainFact = w.say("The office moved to the fourth floor", "f"); w.end("f");
+  await w.read([...asks, { op: "add", page: "Office", text: "The office is on the fourth floor", source: plainFact.id, quote: "moved to the fourth floor" }]);
+  const ids = Array.from({ length: 30 }, (_, n) => `asks#${n + 1}`), fact = w.core.items().find(i => i.page === "Office").id;
   const host = { ctx: { llm: { listProviders: () => [], listModels: async () => [] } }, log: w.log, core: w.core, identity: scope, stage: "experienced",
     config: { enabled: true, learningProvider: "", learningModel: "" }, settings() { return this.config; },
     notice: "", lastError: "", retryAt: 0, retries: new Map(), background: null, run: p => p, drain: async () => {} };
@@ -200,38 +199,38 @@ test("the panel says of a standing ask that it is in front only when it is, and 
   const front = new Set(w.core.standingAsks({ here: scope.projectId }).map(a => a.id));
   assert.equal(front.size, 24);
   assert.deepEqual(ids.filter(id => item(id).inFront), ids.filter(id => front.has(id)), "the list marks as in front the ones every reply is given, and no other");
-  assert.deepEqual([recallWord(t_, item(ids[29])), recallWord(t_, item(ids[0])), recallWord(t_, item(fact))], ["recall_standing", "recall_standingOver", "recall_sometimes"]);
+  assert.deepEqual([askFrontWord(t_, item(ids[29])), askFrontWord(t_, item(ids[0])), askFrontWord(t_, item(fact))], ["askInFront", "askOver", null]);
   assert.deepEqual([inFront(item(ids[0])), standingOver(item(ids[0])), standingOver(item(ids[29])), "inFront" in item(fact), standingOver(item(fact))], [false, true, false, false, false]);
   assert.deepEqual([inFront({ standing: true }), standingOver({ standing: true })], [false, true], "a list that does not say is not taken to promise it");
 
-  // A reply given a round of the record and no memory.
+  // A reply given a round of the record and no line of a page that bears on it.
   const said = w.say("The quarterly report for the board is due on the ninth", "a");
   const answered = w.say("Noted: the board report, by the ninth. " + "I will keep it in mind. ".repeat(40), "a", "assistant");
-  await w.core.indexRecord(); w.tick(86400000);
+  await w.core.indexRecord(); w.tick(1);
   const ask = w.say("When is the report for the board due?", "b");
-  const trace = await w.core.prepare({ request: ask, recent: [ask], infer: scene("Preparing a report for the board",
-    input => ({ decisions: input.record.filter(r => r.id === roundOf(said)).map(r => ({ id: r.id, use: "mention", reason: "It holds the date", anchor: "report for the board" })) })) });
-  assert.deepEqual([trace.delivered.length, trace.passages.length], [0, 1]);
+  const trace = await w.core.prepare({ request: ask, recent: [ask] });
+  assert.ok(trace.passages.some(p => p.id === roundOf(said)));
   s = await request("snapshot", { projectId: scope.projectId });
-  const shown = s.memory.delivery.passages[0];
+  const shown = s.memory.delivery.passages.find(p => p.id === roundOf(said));
   assert.deepEqual([shown.said, shown.replied.startsWith("Noted: the board report, by the ninth."), shown.replied.length, shown.replied.endsWith(" …")], [said.content, true, 702, true], "what was answered then is shown beside what was said, cut where it is long");
   assert.ok(answered.content.length > 700);
   assert.equal(gaveNothing(s.memory.delivery), false, "the record was used: the reply is not shown as having used nothing");
-  assert.deepEqual([gaveNothing({ delivered: [] }), gaveNothing({ delivered: [], passages: [] }), gaveNothing({ delivered: [{ id: "x" }] }), gaveNothing({ delivered: [], error: "x" })], [true, true, false, false]);
+  assert.equal(s.memory.delivery.inFront.length, 24);
+  assert.deepEqual([gaveNothing({ pages: [] }), gaveNothing({ pages: [], passages: [], inFront: [] }), gaveNothing({ pages: [{ id: "x" }] }), gaveNothing({ pages: [], inFront: ["asks#1"] }), gaveNothing({ pages: [], passages: [{ id: "r" }] }), gaveNothing({ pages: [], error: "x" })], [true, true, false, false, false, false], "a reply is given nothing only when no page, no round and no ask was in front of it");
 });
 
 test("what was in front of a reply is recorded and shown with it; where memory is off nothing is said to be in front; a premise may rest on what the reply was given", async t => {
   const { operations } = await import("../plugin/settings.mjs");
-  const { recallWord, gaveNothing } = await import("../client/words.mjs");
-  const w = world(t);
-  const asked = w.say("Whenever I ask for a recipe, check it for peanuts and tell me.", "ask");
-  const ask = w.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", standing: true, reason: "Asked for in so many words", text: "Check any recipe for peanuts and say so",
-    concrete: "The user asks for a recipe or a meal idea", general: "Suggesting food to someone with an allergy", tested: "Stated", hypothesis: "None", about: "peanut allergy", entities: [], evidence: w.quote(asked) }], [asked]).applied[0].id;
+  const { askFrontWord, gaveNothing } = await import("../client/words.mjs");
+  const w = notebookWorld(t);
+  const asked = w.say("Whenever I ask for a recipe, check it for peanuts and tell me.", "ask"); w.end("ask");
+  await w.read([{ op: "add", page: "asks", when: "The user asks for a recipe or a meal idea", text: "Check any recipe for peanuts and say so", source: asked.id, quote: "check it for peanuts" }]);
+  const ask = "asks#1";
   const said = w.say("The quarterly report for the board is due on the ninth", "a");
-  await w.core.indexRecord(); w.tick(86400000);
+  await w.core.indexRecord(); w.tick(1);
   const request = w.say("Give me a recipe for dinner", "later");
-  const trace = await w.core.prepare({ request, recent: [request], infer: scene("Choosing a recipe for dinner", { decisions: [] }) });
-  assert.deepEqual([trace.inFront, trace.delivered.length, trace.passages], [[ask], 0, undefined]);
+  const trace = await w.core.prepare({ request, recent: [request] });
+  assert.deepEqual([trace.inFront, trace.pages, trace.calls], [[ask], [], 0]);
   const host = { ctx: { llm: { listProviders: () => [], listModels: async () => [] } }, log: w.log, core: w.core, identity: scope, stage: "experienced",
     config: { enabled: true, learningProvider: "", learningModel: "" }, settings() { return this.config; },
     notice: "", lastError: "", retryAt: 0, retries: new Map(), background: null, run: p => p, drain: async () => {} };
@@ -241,21 +240,20 @@ test("what was in front of a reply is recorded and shown with it; where memory i
   assert.match(s.prompt, /Check any recipe for peanuts/);
   // A premise may rest on a standing ask in front of the reply, or on a round it was given; not on what it was not given.
   assert.ok(w.core.premise(request.id, { text: "Checked for peanuts as asked", items: [ask] }));
-  assert.throws(() => w.core.premise(request.id, { text: "x", items: [roundOf(said)] }), /not delivered/);
+  assert.throws(() => w.core.premise(request.id, { text: "x", items: ["nothing#1"] }), /not shown/);
   const asked2 = w.say("When is the report for the board due?", "b");
-  const t2 = await w.core.prepare({ request: asked2, recent: [asked2], infer: scene("Preparing a report for the board",
-    input => ({ decisions: input.record.filter(r => r.id === roundOf(said)).map(r => ({ id: r.id, use: "mention", reason: "It holds the date", anchor: "report for the board" })) })) });
-  assert.deepEqual(t2.passages.map(p => p.id), [roundOf(said)]);
+  const t2 = await w.core.prepare({ request: asked2, recent: [asked2] });
+  assert.ok(t2.passages.some(p => p.id === roundOf(said)));
   assert.ok(w.core.premise(asked2.id, { text: "The date is the ninth, as the user said", items: [roundOf(said)] }));
   // The diary and the report count a reply that drew on the record.
   const diary = w.core.diary({ locale: "en", timeZone: "UTC" });
-  assert.match(typeof diary === "string" ? diary : diary.markdown ?? JSON.stringify(diary), /what was said on November 10, 2026/);
+  assert.match(typeof diary === "string" ? diary : diary.markdown ?? JSON.stringify(diary), /what was said on January 12, 2026/);
   await w.core.indexRecord();
   const { data, markdown } = w.core.report();
-  assert.deepEqual([data.preparation.fromRecord, data.preparation.gaveSomething >= 1], [1, true]);
+  assert.deepEqual([data.preparation.fromRecord, data.preparation.gaveSomething >= 1, data.notebook.asks], [2, true, 1]);
   // What a real store's numbers can be read from without opening it: counts, and no words.
   const r = data.recall;
-  assert.deepEqual([r.record.done, r.record.indexed >= 2, r.standing.asks, r.certainty.explicit, r.readings.last10.two, Object.values(r.scenes)[0].without], [true, true, 1, 1, 2, 1]);
+  assert.deepEqual([r.record.done, r.record.indexed >= 2, r.standing.asks, r.readings.last10], [true, true, 1, { "0 calls": 2 }]);
   const section = markdown.split("## The record and standing asks (counts only)")[1].split("\n## ")[0];
   assert.match(section, /indexing is done/);
   assert.doesNotMatch(section, /peanut|report for the board|recipe/i, "no words of a message or a memory");
@@ -267,7 +265,7 @@ test("what was in front of a reply is recorded and shown with it; where memory i
     set();
     s = await request_("snapshot", { projectId: scope.projectId });
     const item = s.memory.state.items.find(i => i.id === ask);
-    assert.deepEqual([item.inFront, item.frontOff, recallWord(t_, item)], [false, true, "recall_standingOff"], name);
+    assert.deepEqual([item.inFront, item.frontOff, askFrontWord(t_, item)], [false, true, "askOff"], name);
     assert.doesNotMatch(s.prompt, /Check any recipe for peanuts/, name);
     unset();
   }
@@ -290,6 +288,40 @@ test("the words of a memory the user paused or said no longer holds are not hand
   const other = w.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Said", text: "They cook dinner at home most days",
     concrete: "Planning dinner", general: "Cooking at home", tested: "Stated", hypothesis: "None", about: "cooking", entities: [], evidence: w.quote(asked) }], [asked]).applied[0].id;
   assert.ok(other && (await near()).includes(asked.id), "a memory in use rests on the same words");
+});
+
+test("the report says the record is indexed only when it is, for the embedder in use, and counts the model calls a reading made, not the kind of reading", async t => {
+  const w = world(t);
+  w.say("The quarterly report for the board is due on the ninth", "a");
+  w.log.ingest(scope, "t", [{ seq: 0, role: "tool", kind: "tool/progress", content: "", occurredAt: w.now() }]);
+  await w.core.indexRecord();
+  assert.equal(w.core.report().data.recall.record.done, true);
+  // The row nobody reads is dropped, and the next message takes its number: the place reached no longer holds.
+  const top = w.log.db.prepare("SELECT MAX(rowid) AS n FROM events").get().n;
+  w.core.dropUnread();
+  const later = w.say("And the budget review is on the twelfth", "b");
+  assert.equal(w.log.db.prepare("SELECT rowid AS n FROM events WHERE id=?").get(later.id).n, top, "the new message has the number the dropped row had");
+  let r = w.core.report().data.recall.record;
+  assert.deepEqual([r.messages, r.indexed, r.done], [2, 1, false]);
+  await w.core.indexRecord();
+  r = w.core.report().data.recall.record;
+  assert.deepEqual([r.indexed, r.done, r.notLookedAt], [2, true, 0]);
+  assert.ok(later);
+
+  // Opened with another embedding model: what the old one made is not counted as indexed, and nothing is said to be done.
+  const other = new Asteme({ log: w.log, identity: scope, embed: { ...situationEmbedder(), model: "another-model" } });
+  r = other.report().data.recall.record;
+  assert.deepEqual([r.indexed, r.otherModel, r.done], [0, 2, false]);
+
+  // A reading that asks for a scene and then has nothing to choose from made one call, whatever kind of reading it was.
+  w.tick(86400000);
+  const quiet = w.say("Write me a haiku about rain", "q");
+  w.core.setQuiet("a", true); w.core.setQuiet("b", true);
+  const trace = await w.core.prepare({ request: quiet, recent: [quiet], reading: "two", infer: scene("Writing a poem", { decisions: [] }) });
+  assert.equal(trace.calls, 1);
+  const { data, markdown } = w.core.report();
+  assert.deepEqual(data.recall.readings.last10, { "1 call": 1 });
+  assert.match(markdown, /gave the reply something: \d+ \(a memory: \d+; a round of the record: \d+\)/);
 });
 
 test("the library without a generative model still makes what was said findable when it rests, and gives a round with what was answered", async t => {
@@ -374,18 +406,16 @@ test("a standing ask stays one through a rewording and through a correction that
 test("a host with no persona of ours is given the standing asks with every note, and not in a conversation kept out of memory", async t => {
   const { openBrain } = await import("../standalone/brain.mjs");
   let clock = Date.parse("2026-11-10T09:00:00Z");
-  const brain = openBrain({ embed: situationEmbedder(), now: () => (clock += 60000),
-    infer: scripted({ read: input => ({ scene: "Choosing a recipe for dinner", need: "", entities: [], decisions: input.candidates.map(c => ({ id: c.id, use: "not-now", reason: "Not about this" })) }), select: { decisions: [] } }) });
+  const brain = openBrain({ embed: situationEmbedder(), now: () => (clock += 60000), infer: async () => ({ edits: [] }) });
   t.after(() => brain.close());
   const first = await brain.recall({ session: "a", message: "Whenever I ask for a recipe, check it for peanuts and tell me." });
   assert.deepEqual([first.note, first.standing], ["", []]);
   const said = brain.log.event(first.request);
-  brain.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", standing: true, reason: "Asked for in so many words", text: "Check any recipe for peanuts and say so",
-    concrete: "The user asks for a recipe or a meal idea", general: "Suggesting food to someone with an allergy", tested: "Stated", hypothesis: "", about: "peanut allergy", entities: [], evidence: [{ id: said.id, quote: said.content }] }], [said]);
+  brain.core.edit([{ op: "add", page: "asks", when: "The user asks for a recipe or a meal idea", text: "Check any recipe for peanuts and say so", source: said.id, quote: "check it for peanuts" }], [said], "test");
   brain.observe({ session: "a", reply: "I will." });
   const later = await brain.recall({ session: "b", message: "Give me a recipe for dinner" });
-  assert.match(later.note, /^Standing asks\.[^\n]*\n- When: The user asks for a recipe or a meal idea "Check any recipe for peanuts and say so"$/);
-  assert.deepEqual([later.standing.length, later.items], [1, []]);
+  assert.match(later.note, /^Standing asks\.[^\n]*\n- When: The user asks for a recipe or a meal idea "Check any recipe for peanuts and say so"/);
+  assert.deepEqual([later.standing.length, later.pages], [1, []]);
   brain.core.setQuiet("c", true);
   const kept = await brain.recall({ session: "c", message: "Give me a recipe for dinner" });
   assert.deepEqual([kept.note, kept.standing], ["", []]);

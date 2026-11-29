@@ -120,9 +120,13 @@ export function deepseekVoice({ auth, ready = () => true, same = () => true, bas
   return {
     state: () => (ready() ? { maker: "deepseek", voices: VOICES, same: !!same() } : null),
     async speak(text, { voice = VOICES[0], signal } = {}) {
-      const headers = await auth(base);
-      if (!headers) throw new Error("There is no DeepSeek key to read aloud with");
-      const res = await ask(`${base.replace(/\/$/, "")}/tts`, {
+      // What `auth` gives is the headers, or (where the host chooses the address too, as DSH's DeepSeek authentication does) the headers with
+      // the address to send to and a way to say the credential was refused.
+      const granted = await auth(base);
+      if (!granted) throw new Error("There is no DeepSeek key to read aloud with");
+      const headers = granted.headers && typeof granted.headers === "object" ? granted.headers : granted;
+      const endpoint = typeof granted.endpoint === "string" ? granted.endpoint : `${base.replace(/\/$/, "")}/tts`;
+      const res = await ask(endpoint, {
         method: "POST",
         signal,
         headers: { ...headers, "content-type": "application/json" },
@@ -130,6 +134,8 @@ export function deepseekVoice({ auth, ready = () => true, same = () => true, bas
         // Raw samples (16-bit, mono, 24 kHz), so the page can begin to play while the rest is still being made.
         body: JSON.stringify({ text, voice_id: VOICES.includes(voice) ? voice : VOICES[0], format: "pcm", filter_markdown: false }),
       });
+      // A credential DeepSeek refused is told to DSH, so that it is not sent again.
+      if (res.status === 401) await Promise.resolve(granted.reject?.()).catch(() => {});
       if (!res.ok) {
         let why = "";
         try {

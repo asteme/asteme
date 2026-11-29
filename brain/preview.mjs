@@ -20,53 +20,37 @@ const listeners = new Set(),
   };
 const now = Date.now(),
   id = (n) => `m${n}-${((n * 2654435761) >>> 0).toString(16)}`;
-const sky = Array.from({ length: Number(process.env.STARS ?? 46) }, (_, n) => ({
-  id: id(n),
-  kind: n % 11 === 0 ? "lesson" : n % 7 === 0 ? "matter" : "noted",
-  private: n === 5,
-  text:
-    n === 5
-      ? ""
-      : [
-          "Lead with the decision for this director",
-          "Meeting notes follow the order of discussion",
-          "The release moved to Tuesday",
-          "Prefers short replies in the morning",
-        ][n % 4],
-  strength: [0.95, 0.7, 0.5, 0.32, 0.18][n % 5],
-  from: n % 11 === 0 && n ? [id(n - 1), id(n - 3), id(n - 4)] : [],
-  at: now - n * 86400000,
-}));
-// For the sky itself: many more than the conversation shows, some of them lessons with their cases.
-const more = Array.from({ length: Number(process.env.ALL ?? 900) }, (_, n) => {
-  const k = n + 1000,
-    lesson = n % 37 === 0 && n > 6;
+// The sky is the notebook: one star for each line, the lines of a page in a chain of faint links, what no longer holds faint.
+const PAGES = ["Where they live", "Work", "Their daughter", "Writing to clients", "Running", "Health"];
+const LINES = [
+  "Lives in Osaka, near Tenma",
+  "Works from the office on Tuesdays and Fridays",
+  "Her daughter Mina starts school in April",
+  "Writes to clients plainly, decision first",
+  "Runs the half marathon in October",
+  "Takes medication at eight every morning",
+  "Meeting notes follow the order of discussion",
+  "Prefers short replies in the morning",
+];
+const lineOf = (n, k, count) => {
+  const asks = n % 11 === 0 && n > 0, ended = !asks && n % 5 === 4, page = asks ? "" : PAGES[n % PAGES.length], same = asks ? 11 : PAGES.length;
   return {
     id: id(k),
-    kind: lesson ? "lesson" : n % 9 === 0 ? "matter" : "noted",
-    private: n % 53 === 0,
-    text:
-      n % 53 === 0
-        ? ""
-        : [
-            "Keeps release notes to five lines",
-            "Reviews go out before lunch",
-            "The supplier answers on Thursdays",
-            "Tests run before every merge",
-            "Prefers numbers to adjectives",
-          ][n % 5] +
-          " (" +
-          n +
-          ")",
-    strength: [0.9, 0.6, 0.4, 0.25, 0.12][n % 5],
-    from: lesson ? [id(k - 1), id(k - 2), id(k - 3), id(k - 5)] : [],
-    at: now - (n + 50) * 43200000,
+    kind: asks ? "lesson" : n % 7 === 0 ? "matter" : "noted",
+    private: n % PAGES.length === 5 || n === 5,
+    page,
+    ...(ended ? { ended: true } : {}),
+    text: n % PAGES.length === 5 || n === 5 ? "" : LINES[n % LINES.length] + (count > 100 ? ` (${n})` : ""),
+    strength: ended ? 0.12 : asks ? 1 : n % 7 === 0 ? 0.9 : [0.8, 0.62, 0.5, 0.4][n % 4],
+    from: n >= same ? [Math.floor(n / same) % 8 === 0 ? id(k - same * Math.floor(n / same)) : id(k - same)] : [],
+    at: now - n * 86400000,
   };
-});
-const reviewId = "m2-" + ((2 * 2654435761) >>> 0).toString(16);
+};
+const sky = Array.from({ length: Number(process.env.STARS ?? 46) }, (_, n) => lineOf(n, n, 46));
+// For the sky itself: many more than the conversation shows.
+const more = Array.from({ length: Number(process.env.ALL ?? 900) }, (_, n) => lineOf(n + 6, n + 1000, 900));
 let looks = {};
 const names = { name: process.env.NAME ?? "", you: "" };
-let reviewed = false;
 let draft = "",
   tone = "",
   page = 0;
@@ -152,7 +136,6 @@ if (process.env.DEMO) {
   ];
   tasks.length = 0;
   asks.length = 0;
-  reviewed = true;
 }
 // A written scene: an ordinary person's made-up memories and words, for showing or filming. Nothing in one is anyone's real data.
 const story = process.env.STORY ? JSON.parse(readFileSync(process.env.STORY, "utf8")) : null,
@@ -188,7 +171,6 @@ if (story) {
   intentions = story.intentions ?? [];
   tasks.length = 0;
   asks.length = 0;
-  reviewed = true;
 }
 // FIRST=old is a store that was in use before there was such a scene: never woken, with everything in it. FIRST=1 starts it as a store at its very beginning: nobody there yet, nothing said, an empty sky. What is said first is remembered, so the first star can be seen to arrive.
 let born = !process.env.FIRST;
@@ -198,7 +180,6 @@ if (process.env.FIRST === "1") {
   more.length = 0;
   names.name = "";
   names.you = "";
-  reviewed = true;
 }
 // In a written scene the hour is the scene's own, when the stage door has said what it is.
 let clock = null;
@@ -324,7 +305,6 @@ const mind = {
     manner: "",
     face: null,
     yourFace: null,
-    review: reviewed ? [] : [{ kind: "check", item: { id: sky[2].id, revision: 1, text: sky[2].text } }],
     state,
     thinking,
     writing,
@@ -352,41 +332,35 @@ const mind = {
   }),
   memory: (which) => {
     const m = sky.find((x) => x.id === which) ?? more.find((x) => x.id === which) ?? sky[0];
-    if (quotes.has(m.id))
-      return {
-        id: m.id,
-        revision: 1,
-        kind: m.kind,
-        text: m.text,
-        private: false,
-        status: "active",
-        paused: false,
-        grounds: "said",
-        at: m.at,
-        strength: m.strength,
-        sources: [{ quote: quotes.get(m.id), role: "user", at: m.at }],
-        uses: { helped: 0, missed: 0, irrelevant: 0, wrong: 0, unused: 0, ...m.uses },
-      };
+    const day = (at) => new Date(at).toISOString().slice(0, 10);
     return {
       id: m.id,
       revision: 1,
       kind: m.kind,
-      text: m.private ? "Takes medication at eight every morning" : m.text,
+      text: m.private ? "Takes medication at eight every morning" : (quotes.has(m.id) ? m.text : m.text),
       private: m.private,
-      status: "active",
-      paused: false,
+      status: m.ended ? "ended" : "kept",
       grounds: "said",
       at: m.at,
       strength: m.strength,
-      sources: [{ quote: "Put the decision in the first line. She only reads the first three lines of anything.", role: "user", at: m.at }],
-      uses: { helped: 2, missed: 0, irrelevant: 1, wrong: 0, unused: 0 },
+      page: m.page,
+      ...(m.ended ? { endedAt: day(m.at + 20 * 86400000), ended: { quote: "We moved to Kyoto for good, near the station", why: "moved" } } : {}),
+      also: [],
+      back: [],
+      sources: [{ quote: quotes.get(m.id) ?? "Put the decision in the first line. She only reads the first three lines of anything.", role: "user", at: m.at }],
+      was: m.ended ? [] : [{ text: "Lives in Fukuoka, near Tenjin", until: day(m.at) }],
+      history: [
+        { at: new Date(m.at).toISOString(), why: "written after a conversation", text: m.text, ended: null },
+        { at: new Date(m.at + 20 * 86400000).toISOString(), why: m.ended ? "put right while idle" : "written after a conversation", text: m.text, ended: m.ended ? day(m.at + 20 * 86400000) : null },
+      ],
+      why: true,
     };
   },
   find: (q) =>
     [...sky, ...more]
       .filter((m) => !q || m.text.toLowerCase().includes(q.toLowerCase()))
       .slice(0, 200)
-      .map((m) => ({ id: m.id, kind: m.kind, text: m.text, private: m.private, at: m.at })),
+      .map((m) => ({ id: m.id, kind: m.kind, text: m.text, private: m.private, page: m.page, ...(m.ended ? { ended: true } : {}), at: m.at })),
   self: (patch) => {
     if (patch?.born && !born) {
       born = true;
@@ -451,18 +425,16 @@ const mind = {
       purpose: "To be of real use to one person over years",
       values: ["Says when it is not sure"],
       promises: ["Ask before sending anything in your name"],
-      habits: ["Leads with the decision when writing for a busy reader"],
     };
   },
   activity: () => ({ state, tasks, intentions, held, unread: story ? 0 : 1, idle: [], lastSleep: now - 3600000 }),
   here: () => ({ here: true, back: false }),
   change: async (which, revision, what) => {
-    if (what === "forget" || what === "retire")
+    if (what === "forget")
       sky.splice(
         sky.findIndex((x) => x.id === which),
         1,
       );
-    if (which === reviewId) reviewed = true;
     emit({ type: "learned" });
     return { done: what };
   },
@@ -475,8 +447,7 @@ const mind = {
     return looks;
   },
   settle: () => {
-    reviewed = true;
-    return { done: "settle" };
+      return { done: "settle" };
   },
   answer: (which, allow, answers) => {
     const a = asks.find((x) => x.id === which);

@@ -93,7 +93,8 @@ export class Asteme {
    * The profile with the charter in force (the user's, or the defaults), and what the user asked to be held to. `here` is the project the
    * present conversation is in: an ask kept to its project is in front only there, so where the project is not given it is left out.
    */
-  charter({ here = null } = {}) { const asks = this.standingAsks({ here }); return { ...charterOf(this.core()), ...(asks.length ? { standing: asks } : {}) }; }
+  // `present`, when given, is the message being answered: an ask about a private matter is among the standing ones only when it speaks of that matter.
+  charter({ here = null, present } = {}) { const asks = this.standingAsks({ here, ...(present === undefined ? {} : { present }) }); return { ...charterOf(this.core()), ...(asks.length ? { standing: asks } : {}) }; }
 }
 
 Object.assign(Asteme.prototype, memory, recall, record, attend, reflect, outcome, habits, sleep, explain, user, journal, archive);

@@ -6,7 +6,7 @@ Run the loop without DeepSeek Harness:
 node sandbox/demo.mjs
 ```
 
-`story.mjs` plays two weeks with one user against the real core: a correction, a request that shares none of its words, a use that was out of place, a night of sleep, a scene nobody had met, and a fact that changed. `demo.mjs` narrates it and then asks the questions a person would ask of a memory: what is stored, why a lesson is believed, why a memory went quiet, what a reply had in view, and what happened to a superseded fact.
+`story.mjs` plays six weeks with one user against the real notebook: what Asteme writes after a conversation, a plan with a day, a correction, a move that ends a line, a private matter, and a night of going back over the pages that puts one right and is refused one edit. `demo.mjs` narrates it and then asks the notebook the questions a person would ask: why does it think that, what happened to the old address, what did it do, what did it refuse.
 
 No API key, no network, no DSH.
 
@@ -17,4 +17,4 @@ No API key, no network, no DSH.
 | records | one ingested event per message | DSH session events |
 | scheduling | direct calls | turn end, idle, background interval |
 
-To try another behavior, edit the scripted answers in `story.mjs`. The core does not import anything from the host, so changes here cannot break the adapter. The same story feeds the panel preview (`node client/preview/snapshot.mjs`) and `test/adapter.test.mjs`.
+To try another behavior, edit the scripted answers in `story.mjs`. The core does not import anything from the host, so changes here cannot break the adapter. The same story feeds the panel preview (`node client/preview/snapshot.mjs`), and `test/adapter.test.mjs` checks that what the panel is shown of it has pages, lines, a last reply and a day-by-day.

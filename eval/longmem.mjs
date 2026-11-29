@@ -5,7 +5,7 @@
 // https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned and pass its path.
 //
 //   ASTEME_EVAL_KEY=... node eval/longmem.mjs --data path/to/longmemeval_oracle.json --base-url <url> --model <name> [--judge-model <name>]
-//       [--per 10] [--json out.jsonl]
+//       [--per 10] [--engine cards|notebook] [--json out.jsonl]
 //
 // For each question the conversations are recorded with their own dates and read into memory the way a host does it (each turn as it ends, idle
 // work after each conversation). The question is then asked in a new conversation on its own day, and answered four times by the same model from:
@@ -37,11 +37,13 @@ const marking = (q, response) => {
   return fill(base + tail);
 };
 
-export async function measureQuestion(q, { infer, chat, embed, mark = chat }) {
+export async function measureQuestion(q, { infer, chat, embed, mark = chat }, { engine = "cards" } = {}) {
   const sessions = q.haystack_sessions.map((turns, n) => ({ id: q.haystack_session_ids[n], at: when(q.haystack_dates[n]), turns })).sort((a, b) => a.at - b.at);
   let clock = sessions[0]?.at ?? when(q.question_date), calls = 0;
   const identity = { userId: "eval", agentId: "assistant" }, scope = { ...identity, projectId: "eval" };
-  const log = new Log(":memory:", () => clock), core = new Asteme({ log, identity, embed });
+  // "cards": memory as 0.13 keeps it. "notebook": the 0.14 prototype (src/notebook.mjs).
+  const Engine = engine === "notebook" ? (await import("../src/notebook.mjs")).Notebook : Asteme;
+  const log = new Log(":memory:", () => clock), core = new Engine({ log, identity, embed });
   const counted = async (...a) => { calls++; return infer(...a); };
   const row = { id: q.question_id, type: q.question_type, errors: [] };
   try {
@@ -99,7 +101,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const rows = []; let next = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (next < chosen.length) {
-      const row = await measureQuestion(chosen[next++], { ...ports, mark: marker.chat });
+      const row = await measureQuestion(chosen[next++], { ...ports, mark: marker.chat }, { engine: args.engine ?? "cards" });
       rows.push(row); if (typeof args.json === "string") appendFileSync(args.json, JSON.stringify(row) + "\n");
       console.log(`${rows.length}/${chosen.length} ${row.type}: ${Object.entries(row.correct ?? {}).map(([k, v]) => `${k} ${v ? "right" : "wrong"}`).join(", ")}${row.errors.length ? ` (errors ${row.errors.length})` : ""}`);
     }

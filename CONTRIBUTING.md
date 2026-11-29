@@ -27,19 +27,24 @@ The panel is previewed without a host: `client/preview/preview.html` (see `clien
 ## Layout
 
 ```
+src/notebook.mjs    the memory since 0.14: the Notebook class (extends Asteme). Pages of dated lines, written after a turn (reflect), put right
+                    while idle (sleep), put in front of a reply with no model call (prepare); the rules the code holds the writer to (edit);
+                    erasure, private lines, walls, days, bringing 0.13 cards in (adopt). Start here.
 src/core.mjs        the Asteme class; each module below adds its methods to it
-src/memory.mjs      write path: validation, exact evidence, revisions, links, sleep queue
-src/recall.mjs      activation: what a memory answers to, the nearest few, the scenes it stays out of; TUNING
 src/record.mjs      the record itself, searchable: the rounds of earlier conversations nearest to the present
+src/charter.mjs     purpose and values; the defaults
+src/user.mjs        what the person decides: private conversations, walled or switched-off projects
+The 0.13 memory of separate cards, kept so that a 0.13 store can be read and brought into the notebook, and for test/legacy:
+src/memory.mjs      write path: validation, exact evidence, revisions, links, sleep queue
+src/recall.mjs      activation: what a memory answers to, the nearest few; contentWords, used by the notebook too
 src/attend.mjs      one turn: read the scene, recall, admit, record the trace
 src/reflect.mjs     after the turn: what the records support; episodes and salience
-src/outcome.mjs     what happened next, and the little it may change; what the sky shows as brightness
+src/outcome.mjs     what happened next, and the little it may change
 src/sleep.mjs       replay, reconcile, revise, integrate, imagine; planning and budget
-src/habits.mjs      always-present rules and their gates (unchanged behavior from 0.7)
+src/habits.mjs      always-present rules and their gates
 src/explain.mjs     why(id), explain(request)
-src/charter.mjs     purpose and values; the defaults
-src/user.mjs        what the user says directly: verdicts, confirm, close, settle a disagreement
-src/judge.mjs       the judge port: closed questions answered with probabilities; src/jev.mjs is one adapter
+src/judge.mjs       the judge port (unused since 0.14); src/jev.mjs is one adapter
+Both:
 src/archive.mjs     a complete copy out and back in, the diary, the developer report
 src/journal.mjs     one row per model call: purpose, duration, how it ended
 src/prompts.mjs     every model prompt

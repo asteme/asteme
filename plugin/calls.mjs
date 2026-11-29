@@ -2,7 +2,7 @@
 // Kept apart from the host so it can be tested without one.
 import { isRead } from "../src/mind.mjs";
 
-/** Calls made while the reply waits: reading the scene and choosing what to pass. */
+/** Calls a reply would wait for. Since 0.14 none is made: the pages are put in front of a reply by closeness, with no model asked; these names keep the shorter limit for any call that is still made that way. */
 export const isWaiting = purpose => ["asteme-read", "asteme-scene", "asteme-select"].includes(purpose);
 
 /**
@@ -70,18 +70,6 @@ export async function guardedCall(breaker, { purpose, tokens, timeouts, call, no
     }
   }
 }
-
-/**
- * One reading per message. A turn asks again before every step and after every
- * tool result. A reading that passed nothing is kept; a reading that failed is
- * tried once more, not sooner than twenty seconds later. Readings that
- * delivered something are handled by the caller, which also checks that the
- * delivered memories have not changed since.
- */
-export const keepReading = (read, { routeKey, erased, now = Date.now() }) =>
-  !!read && !read.delivered && read.routeKey === routeKey && read.erased === erased && (read.ok || read.attempts >= 2 || now < read.retryAt);
-export const noteReading = (previous, trace, { routeKey, erased, now = Date.now() }) =>
-  ({ routeKey, erased, ok: !trace.error, delivered: trace.delivered.length > 0, attempts: (previous?.attempts ?? 0) + 1, retryAt: now + 20000 });
 
 /**
  * What is stored of one event. What the user and the assistant said is stored

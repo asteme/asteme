@@ -12,10 +12,12 @@ import { Log } from "../src/log.mjs";
 import { Asteme } from "../src/core.mjs";
 import { personaPrompt, experiencePrompt } from "../plugin/prompt.mjs";
 
-export async function runScenario(scenario, { infer, embed, chat, reading = "one" }) {
+export async function runScenario(scenario, { infer, embed, chat, reading = "one", engine = "cards" }) {
   let clock = Date.parse("2026-11-02T09:00:00Z");
   const scope = { userId: "eval", agentId: "assistant", projectId: "eval" };
-  const log = new Log(":memory:", () => clock), core = new Asteme({ log, identity: scope, embed });
+  // "cards": memory as 0.13 keeps it. "notebook": as 0.14 and every host keep it (src/notebook.mjs). The scenarios' checks are written for cards.
+  const Engine = engine === "notebook" ? (await import("../src/notebook.mjs")).Notebook : Asteme;
+  const log = new Log(":memory:", () => clock), core = new Engine({ log, identity: scope, embed });
   const seqs = new Map(), steps = {};
   const record = (session, role, content, kind = `${role}/message`, metadata) => {
     const seq = seqs.get(session) ?? 0; seqs.set(session, seq + 1);

@@ -2,7 +2,7 @@
 
 ![Asteme answers a birthday message with a sentence said three years before; the memory is open beside the conversation, with the sentence it rests on and the day it was said](https://raw.githubusercontent.com/asteme/asteme/main/public/media/film-en.jpg)
 
-[Asteme](https://github.com/asteme/asteme) inside [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): a local AI you talk to, with long-term memory. It is someone you talk to, and the same one each time. It remembers what you tell it together with the situation it applies to, brings a memory back when that situation comes up again, and changes what comes to mind from how using it turned out. It can hand work to a DSH agent and tell you how it went.
+[Asteme](https://github.com/asteme/asteme) inside [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): a local AI you talk to, with long-term memory. It is someone you talk to, and the same one each time. It keeps its own notebook about you: what you tell it, dated, each line resting on the words you said. It writes the notebook after each conversation, puts it right by itself when things change, and brings the pages that matter to mind when you speak of them. Nobody has to tend it. It can hand work to a DSH agent and tell you how it went.
 
 It runs on your computer. Everything it remembers is in one SQLite file.
 

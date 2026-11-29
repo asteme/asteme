@@ -109,7 +109,7 @@ test("the user speaks once; the brain hands the work over, reads what comes back
   const mind = openMind({ embed: situationEmbedder(), workers: { fake: { ...openWorker({ name: "fake", command: process.execPath, args: [FAKE] }), about: "does file work" } },
     infer: answerFor((purpose, input, prompt) => { calls.push([purpose, input.present?.kind]);
       if (purpose !== "asteme-think") return { changes: [], feedback: [], episode: { scene: "work was handed over", signals: [] } };
-      assert.match(prompt, /THIRD, speak and act/);
+      assert.match(prompt, /^Speak and act, in one answer\./);
       if (input.present.kind === "the user wrote") return { ...base, reply: "I have asked the worker to do it.", acts: [{ act: "delegate", to: "fake", task: "build the release notes file" }] };
       assert.equal(input.tasks.at(-1).state, "done");
       return { ...base, reply: "It is done: the notes file was written.", acts: [] }; }) });
@@ -152,27 +152,26 @@ test("permission goes to the user and never to the model; the leash stops work g
   assert.equal(mind.snapshot().tasks.length, 2, "two hand-offs went out, the third did not");
 });
 
-test("recall is part of the same call: a memory is a candidate in it, the decision is recorded, and the reply says what was used", async t => {
-  let seen = null;
-  const mind = openMind({ embed: situationEmbedder(), infer: answerFor((purpose, input) => {
-    if (purpose !== "asteme-think") return undefined;
+test("recall asks no model: the pages nearest to what is said are in front of the one call that speaks, and the reply says which", async t => {
+  let seen = null; const asked = [];
+  const mind = openMind({ embed: situationEmbedder(), infer: answerFor((purpose, input) => { asked.push(purpose);
+    if (purpose !== "asteme-think") return { edits: [] };
     seen = input;
-    return { ...base, scene: "Writing a memo for the director", decisions: input.candidates.map(c => ({ id: c.id, use: "silent", reason: "It says how she reads", anchor: "memo for the director", expect: "the memo opens with the decision" })),
-      reply: "Decision first: we ship Tuesday.", acts: [] }; }) });
+    return { reply: "Decision first: we ship Tuesday.", more: [], acts: [] }; }) });
   t.after(() => mind.close());
   const scope = { userId: "local", agentId: "assistant", projectId: "asteme" };
   mind.log.ingest(scope, "seed", [{ seq: 0, role: "user", kind: "user/message", content: "Lead with the decision for this director", occurredAt: mind.log.now() }]);
   const e = mind.log.events(scope, "seed")[0];
-  mind.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated", text: "Lead with the decision for this director", about: "how this director reads",
-    concrete: "Writing a memo for the director", general: "Writing a document for a busy decision maker", tested: "One occasion", hypothesis: "Others untested", entities: [], evidence: [{ id: e.id, quote: e.content }] }], [e]);
+  mind.core.edit([{ op: "add", page: "How this director reads", text: "Lead with the decision for this director", source: e.id, quote: e.content }], [e], "test");
   const heard = []; mind.listen(x => heard.push(x));
   mind.start().say("Write the memo for the director about the slip.");
   await until(() => heard.some(x => x.type === "message" && x.role === "assistant"));
   await mind.idle();
-  assert.equal(seen.candidates.length, 1);
-  assert.deepEqual(seen.workers, []);
+  assert.match(seen.notes, /^Your own notebook about this person[^\n]*\n\n## How this director reads\n- Lead with the decision for this director/);
+  assert.equal(seen.candidates, undefined, "no candidates and no decisions: nothing was read or chosen before the reply");
+  assert.deepEqual([seen.workers, asked.filter(p => p === "asteme-think").length], [[], 1]);
   const said = heard.find(x => x.type === "message" && x.role === "assistant");
-  assert.deepEqual([said.text, said.used.map(u => u.use)], ["Decision first: we ship Tuesday.", ["silent"]]);
+  assert.deepEqual([said.text, said.used.map(u => u.text)], ["Decision first: we ship Tuesday.", ["How this director reads"]]);
 });
 
 test("the page is served to this computer only, and to nobody without the token", async t => {
@@ -206,27 +205,24 @@ test("the page is served to this computer only, and to nobody without the token"
   assert.equal((await fetch(at + "/api/say", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "no cookie" }) })).status, 401);
 });
 
-test("from the page a memory can be opened with what it rests on, confirmed, set aside, paused and forgotten; a stale look is refused; the names are the user's to set", async t => {
+test("from the page a line can be opened with what it rests on and forgotten; a stale look is refused, and what is not asked of the person is not offered; the names are the user's to set", async t => {
   const mind = openMind({ embed: situationEmbedder(), infer: async () => { throw Error("not asked"); } });
   t.after(() => mind.close());
   const scope = { userId: "local", agentId: "assistant", projectId: "asteme" };
   const teach = (text, session) => { mind.log.ingest(scope, session, [{ seq: 0, role: "user", kind: "user/message", content: text, occurredAt: mind.log.now() }]); const e = mind.log.events(scope, session)[0];
-    return mind.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated", text, about: text.slice(0, 20), concrete: "Writing a memo for the director", general: "Writing for a busy decision maker",
-      tested: "One occasion", hypothesis: "Others untested", entities: [], evidence: [{ id: e.id, quote: text }] }], [e]).applied[0].id; };
+    return `${mind.core.edit([{ op: "add", page: text.split(" ")[0], text, source: e.id, quote: text }], [e], "test").applied[0].page}#1`; };
   const a = teach("Lead with the decision for this director", "s1"), b = teach("Meeting notes follow the order of discussion", "s2");
   const seen = mind.memory(a);
-  assert.deepEqual([seen.text, seen.grounds, seen.sources[0].quote, seen.sources[0].role, seen.kind], ["Lead with the decision for this director", "said", "Lead with the decision for this director", "user", "noted"]);
+  assert.deepEqual([seen.text, seen.grounds, seen.sources[0].quote, seen.sources[0].role, seen.kind, seen.status, seen.page], ["Lead with the decision for this director", "said", "Lead with the decision for this director", "user", "noted", "kept", "Lead"]);
   assert.deepEqual(mind.find("meeting").map(m => m.id), [b]);
   assert.equal(mind.find("").length, 2);
-  await mind.change(a, seen.revision, "pause");
-  assert.equal(mind.memory(a).paused, true);
-  await assert.rejects(mind.change(a, seen.revision, "resume"), /has changed/, "the page was looking at an older version");
-  await mind.change(a, mind.memory(a).revision, "resume");
-  await mind.change(a, mind.memory(a).revision, "confirm");
+  await assert.rejects(mind.change(a, seen.revision, "pause"), /Unknown change/, "the person tends nothing");
+  await assert.rejects(mind.change(a, seen.revision + 1, "forget"), /has changed/, "the page was looking at an older version");
   await mind.change(b, mind.memory(b).revision, "forget");
   assert.throws(() => mind.memory(b), /Unknown memory/);
   assert.equal(mind.log.events(scope, "s2").filter(e => e.content).length, 0, "the message it rested on is gone with it");
   assert.equal(mind.snapshot().sky.length, 1);
+  assert.deepEqual(mind.snapshot().review, undefined, "nothing is waiting to be settled");
   assert.deepEqual([mind.self({ name: " Shii ", userName: "Boss", purpose: "ignored here" }).name, mind.snapshot().name, mind.snapshot().you], ["Shii", "Shii", "Boss"]);
   assert.equal(mind.activity().state, "awake");
 });
@@ -402,30 +398,29 @@ test("the page's styles do not name two motions alike, and every element its scr
   assert.equal((going.match(/zoomAt\(/g) ?? []).length, 2);
 });
 
-test("a long conversation is not summarised away: the message being answered is read whole, older ones briefly, and exchanges before those are known by one line each", async t => {
+test("a long conversation is not summarised away: the message being answered is read whole, older ones briefly, and an exchange that left the window comes back word for word when what is said is near it", async t => {
   const prompts = [], inputs = [];
   const infer = answerFor((purpose, input, prompt) => {
-    if (purpose !== "asteme-think") return { changes: [], feedback: [], episode: { scene: `They talked about ${input.RAW.find(r => r.role === "user")?.text.slice(0, 12)}`, signals: [] } };
-    prompts.push(prompt); inputs.push(input); return { ...base, reply: `Answer ${inputs.length}.`, acts: [] }; });
+    if (purpose !== "asteme-think") return { edits: [] };
+    prompts.push(prompt); inputs.push(input); return { reply: `Answer ${inputs.length}.`, more: [], acts: [] }; });
   const mind = openMind({ embed: situationEmbedder(), infer, config: { recent: 2, settleMs: 3600000 } });
   t.after(() => mind.close());
   const heard = []; mind.listen(e => heard.push(e));
   const turn = async (text) => { const n = heard.filter(e => e.type === "message" && e.role === "assistant").length; mind.say(text); await until(() => heard.filter(e => e.type === "message" && e.role === "assistant").length === n + 1); await mind.idle(); };
-  const readIn = async () => { for (let p; (p = mind.log.pending({ userId: "local", agentId: "assistant" }, "experienced")[0]);) await mind.core.reflect(p, infer); };
+  const readIn = async () => { for (let p; (p = mind.log.pending({ userId: "local", agentId: "assistant" }, "experienced")[0]);) await mind.core.reflect(p, async () => ({ edits: [] })); };
   mind.start();
   const long = `the trip: ${"x".repeat(5000)} and the last word is zebra`;
   await turn(long);
   assert.ok(prompts[0].includes("and the last word is zebra") && !/\[truncated \d+ chars\]/.test(prompts[0]), "what the user has just written is read whole");
-  assert.equal(inputs[0].earlier, undefined, "nothing came before");
+  assert.equal(inputs[0].notes, undefined, "nothing came before");
   await readIn();
   await turn("the budget for next year");
   await readIn();
   await turn("and what did we say about the trip?");
   const third = inputs[2];
-  assert.deepEqual(third.earlier.map(e => e.about), ["They talked about the trip: xx"], "the exchange that has left the window is known by its line; the one still in view is not repeated");
-  assert.match(third.earlier[0].at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
-  assert.ok(!prompts[2].includes("zebra"), "its words are not carried: they are in the store, to be searched for");
-  assert.match(prompts[2], /INPUT\.earlier, when present, says where this conversation has been/);
+  assert.equal(third.earlier, undefined, "no line is kept for an exchange: what is near comes back as it was said");
+  assert.match(third.notes, /From the record of earlier conversations[^]*the trip: xxx/, "the exchange that left the window comes back, in the user's words");
+  assert.ok(!prompts[2].includes("zebra"), "a long message comes back cut: the rest is in the store, to be searched for");
   assert.equal(mind.log.events({ userId: "local", agentId: "assistant", projectId: "asteme" }, "thread").find(e => e.role === "user").content, long, "and every word of it is still stored");
 });
 
@@ -483,21 +478,29 @@ test("the conversation's length adds nothing to a call, and what arrives at once
   assert.ok(small.present.files.every(f => f.text.length <= 401 && f.path), "each file keeps its beginning and its path, for a worker to open whole");
 });
 
-test("the sky itself is every memory in use, not the four hundred the conversation shows; a private one has no words there, and a lesson names its cases", async t => {
-  const mind = openMind({ embed: situationEmbedder(), infer: async () => ({ ...base, reply: "ok", acts: [] }) });
+test("the sky itself is every line of the notebook, not the four hundred the conversation shows; a private one has no words there, one that no longer holds is drawn faint, the lines of a page are joined, and what matters on a day is a matter", async t => {
+  const mind = openMind({ embed: situationEmbedder(), infer: async () => ({ reply: "ok", more: [], acts: [] }) });
   t.after(() => mind.close());
   const scope = { userId: "local", agentId: "assistant", projectId: "asteme" };
-  mind.log.ingest(scope, "seed", [{ seq: 0, role: "user", kind: "user/message", content: "Notes over a long time, and I take medication at eight", occurredAt: mind.log.now() }]);
-  const e = mind.log.events(scope, "seed")[0], put = (n, more = {}) => mind.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated", text: `Note ${n}`, about: `note ${n}`,
-    concrete: `Doing thing ${n}`, general: `A step numbered ${n}`, tested: "Once", hypothesis: "Others untested", entities: [], evidence: [{ id: e.id, quote: "Notes over a long time" }], ...more }], [e]).applied[0].id;
+  mind.log.ingest(scope, "seed", [{ seq: 0, role: "user", kind: "user/message", content: "Notes over a long time, and I take medication at eight; send the contract on 2026-12-01", occurredAt: mind.log.now() }]);
+  const e = mind.log.events(scope, "seed")[0], put = (n, more = {}) => mind.core.edit([{ op: "add", page: "Notes", text: `Note ${n}`, source: e.id, quote: "Notes over a long time", ...more }], [e], "test").applied[0];
   let secret;
-  mind.log.transaction(() => { for (let n = 0; n < 450; n++) put(n); secret = put("private", { text: "Takes medication at eight", sensitive: ["health"], evidence: [{ id: e.id, quote: "I take medication at eight" }] }); });
-  const sky = mind.sky();
-  assert.equal(sky.length, 451);
+  mind.log.transaction(() => { for (let n = 0; n < 450; n++) put(n); secret = put("private", { text: "Takes medication at eight", private: "health", quote: "I take medication at eight" }); put("promise", { text: "Send the contract", due: "2026-12-01", quote: "send the contract" }); });
+  const sky = mind.sky(), id = a => `${a.page}#${a.line}`;
+  assert.equal(sky.length, 452);
   assert.equal(mind.snapshot().sky.length, 400, "the conversation is still sent only what the eye can take in");
-  const hidden = sky.find(s => s.id === secret);
+  const hidden = sky.find(s => s.id === id(secret));
   assert.deepEqual([hidden.private, hidden.text], [true, ""]);
+  assert.equal(sky.find(s => s.text === "Send the contract").kind, "matter", "a promise on a day is a matter");
   assert.ok(sky.every(s => typeof s.strength === "number" && s.strength >= 0 && s.strength <= 1 && Array.isArray(s.from) && ["noted", "lesson", "matter"].includes(s.kind)));
+  // The lines of one page stand together: each is joined to the one written before it, and the first to none.
+  const notes = sky.filter(s => s.page === "Notes").sort((a, b) => Number(a.id.split("#")[1]) - Number(b.id.split("#")[1]));
+  assert.deepEqual([notes[0].from, notes[1].from, notes[7].from], [[], [notes[0].id], [notes[6].id]]);
+  assert.equal(mind.core.edit([{ op: "end", page: secret.page, line: 1, source: e.id, quote: "Notes over a long time" }], [e], "test").applied.length, 1);
+  const after = mind.sky(), ended = after.find(s => s.id === `${secret.page}#1`);
+  assert.equal(after.length, 452, "what no longer holds is still a star");
+  assert.deepEqual([ended.ended, ended.strength < 0.2, sky.find(s => s.id === ended.id).ended], [true, true, undefined], "and a faint one");
+  assert.ok(mind.snapshot().sky.every(s => s.ended || s.strength >= 0.35), "the conversation is sent what holds before what has ended");
 });
 
 test("a recording is handed to the recognizer in the plainest shape, whatever the recorder wrote around the sound", async () => {
@@ -985,29 +988,26 @@ test("the conversation with Asteme cannot be one that is not remembered: a mark 
   assert.match(heard.find(e => e.type === "error").text, /Nothing came back/);
 });
 
-test("an opened memory says how its uses have gone, counted by situation, in words the page is given in every language", async t => {
+test("an opened line carries its page, its dates, what ended it and how it changed, and no count of uses; the page's words for them are in every language, and the sheet offers only to forget", async t => {
   const mind = openMind({ embed: situationEmbedder(), infer: async () => { throw Error("not asked"); } });
   t.after(() => mind.close());
   const scope = { userId: "local", agentId: "assistant", projectId: "asteme" };
-  mind.log.ingest(scope, "s1", [{ seq: 0, role: "user", kind: "user/message", content: "Lead with the decision for this director", occurredAt: mind.log.now() }]);
-  const e = mind.log.events(scope, "s1")[0];
-  const a = mind.core.apply([{ op: "put", kind: "understanding", certainty: "explicit", reason: "Stated", text: e.content, about: "decision first", concrete: "Writing a memo for the director",
-    general: "Writing for a busy decision maker", tested: "One occasion", hypothesis: "Others untested", entities: [], evidence: [{ id: e.id, quote: e.content }] }], [e]).applied[0].id;
-  assert.deepEqual(mind.memory(a).uses, { helped: 0, missed: 0, irrelevant: 0, wrong: 0, unused: 0 });
-  // It helped in two situations (one of them twice) and did not belong in one: situations are counted, not replies.
-  const row = (kind, scene, request) => ({ item: a, kind, request, revision: 1, scene: { scene } }), real = mind.core.feedback;
-  mind.core.feedback = () => [row("helped", "A pitch for an investor", "r1"), row("helped", "A pitch for an investor", "r2"), row("helped", "A note to the board", "r3"), row("irrelevant", "A birthday card", "r4")];
-  try { assert.deepEqual(mind.memory(a).uses, { helped: 2, missed: 0, irrelevant: 1, wrong: 0, unused: 0 }); } finally { mind.core.feedback = real; }
+  mind.log.ingest(scope, "s1", [{ seq: 0, role: "user", kind: "user/message", content: "We live in Fukuoka, near Tenjin", occurredAt: mind.log.now() }]);
+  mind.log.ingest(scope, "s2", [{ seq: 0, role: "user", kind: "user/message", content: "We moved to Osaka for good", occurredAt: mind.log.now() + 86400000 }]);
+  const [a, b] = ["s1", "s2"].map(s => mind.log.events(scope, s)[0]);
+  const first = mind.core.edit([{ op: "add", page: "Where they live", text: "Lives in Fukuoka", source: a.id, quote: "live in Fukuoka" }], [a], "written after a conversation").applied[0];
+  mind.core.edit([{ op: "end", page: first.page, line: 1, source: b.id, quote: "moved to Osaka", why: "moved" }], [b], "put right while idle");
+  const m = mind.memory(`${first.page}#1`);
+  assert.deepEqual([m.status, m.page, m.uses, m.ended.quote, m.ended.why, m.endedAt.length, m.history.map(h => h.why)], ["ended", "Where they live", undefined, "moved to Osaka", "moved", 10, ["written after a conversation", "put right while idle"]]);
+  assert.ok(m.sources[0].quote && !("paused" in m), "nothing to pause, confirm or settle");
   const { pageWords } = await import("../brain/server.mjs");
-  const keys = ["useSoFar", "helpedOnce", "helpedTimes", "missedOnce", "missedTimes", "misplacedOnce", "misplacedTimes", "wasWrong", "unusedOnce", "unusedTimes", "listComma"];
+  const keys = ["lineSince", "lineSinceUntil", "lineBefore", "earlierWording", "history", "brainEnded", "brainEndedBy", "brainMattersOn", "brainWas", "brainForgetWarn", "brainForgetWarnOne", "forgetConfirm", "work_after", "work_idle", "work_erased", "work_brought", "work_other", "kind_lesson", "kind_noted", "kind_matter"];
   for (const lang of ["en", "ja", "zh", "de", "es", "fr", "pt", "ru"]) assert.deepEqual(keys.filter(k => !pageWords(lang)[k]), [], lang);
-  // The page's own rule for the line, run as it is written.
-  const { readFile } = await import("node:fs/promises"), vm = await import("node:vm");
-  const src = await readFile(new URL("../brain/page/5-sheets.js", import.meta.url), "utf8"), words = pageWords("en");
-  const box = vm.createContext({ say: (k, v = {}) => words[k].replace(/\{(\w+)\}/g, (_, n) => v[n]) });
-  vm.runInContext(src.slice(src.indexOf("const usesSaid = "), src.indexOf("const openMemory = ")) + "\nthis.usesSaid = usesSaid;", box);
-  assert.equal(box.usesSaid({ helped: 2, missed: 0, irrelevant: 1, wrong: 0, unused: 0 }), "helped in 2 situations, was out of place once");
-  assert.equal(box.usesSaid({ helped: 0, missed: 0, irrelevant: 0, wrong: 0, unused: 0 }), "", "nothing is said of what has not happened, and the sheet then says nothing of uses");
+  const { readFile } = await import("node:fs/promises");
+  const sheets = await readFile(new URL("../brain/page/5-sheets.js", import.meta.url), "utf8");
+  const sheet = sheets.slice(sheets.indexOf("const openMemory = "), sheets.indexOf("const openAll = "));
+  assert.doesNotMatch(sheet, /act\("(confirm|retire|pause|resume)"\)|stillTrue|brainPause|brainNoLonger/, "the sheet offers nothing to settle");
+  assert.match(sheet, /act\("forget"\)/);
 });
 
 test("a day in another year says its year wherever the page says when something happened, as the day lines do", async () => {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AstemePage, AstemeNavIcon, AstemeIcon, AstemeSettingsSection } from './page.jsx';
 import { AstemeComposerSwitch } from './composer.jsx';
+import { AstemeSessionSection, announce } from './session-panel.jsx';
 import { AstemePageModel } from './model.mjs';
 import * as copy from './copy.mjs';
 import tokens from './tokens.css';
@@ -42,7 +43,8 @@ export function apply(ctx) {
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: 'asteme', locale: namespace,
     // Opening a DSH session from Asteme's conversation uses DSH's own navigation, when this DSH has it.
-    inject: () => ({ model, t, openSession: (id) => { try { const ui = ctx.get('uiWorkspace'); if (!ui?.openSession) return false; ui.openSession(id); return true; } catch { return false; } } }),
+    inject: () => ({ model, t, openSession: (id) => { try { const ui = ctx.get('uiWorkspace'); if (!ui?.openSession) return false; ui.openSession(id); return true; } catch { return false; } },
+      canOpenSession: () => { try { return !!ctx.get('uiWorkspace')?.openSession; } catch { return false; } } }),
   }, AstemePage));
   // Asteme's settings also stand in DSH's own settings, where a person looks for settings: the same view and the same model as in the panel, not a second one to keep in step.
   // Asked for where this DSH has that place; nothing else depends on it.
@@ -58,11 +60,21 @@ export function apply(ctx) {
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left', id: 'asteme', order: 60, locale: namespace,
     inject: sessionId => ({
-      label: key => t(key),
+      label: key => t(key), session: String(sessionId),
       read: () => model.request('session', { session: String(sessionId) }),
-      set: on => model.request('session', { session: String(sessionId), remember: on }),
+      set: on => model.request('session', { session: String(sessionId), remember: on }).then(value => { announce(sessionId, value); return value; }),
     }),
   }, AstemeComposerSwitch));
+  // Asteme's section in DSH's Session panel, beside the conversation: whether it is remembered, what was in front of its last reply, and what was
+  // written from it. It appears only where the host has that panel; nothing else depends on it.
+  ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+    name: 'conversation.session.panel.section', id: 'asteme', order: 40, label: () => 'Asteme', locale: namespace,
+    inject: sessionId => ({
+      t, session: String(sessionId),
+      read: () => model.request('session', { session: String(sessionId), detail: true }),
+      set: on => model.request('session', { session: String(sessionId), remember: on }),
+    }),
+  }, AstemeSessionSection));
   // The icon in the side bar carries a mark while Asteme has said something unseen.
   const unseen = () => model.request('unseen'), unseenLabel = n => t(n === 1 ? 'navUnseenOne' : 'navUnseen').replace('{n}', String(n));
   const NavIcon = props => React.createElement(AstemeNavIcon, { ...props, ask: unseen, label: unseenLabel });

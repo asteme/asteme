@@ -44,17 +44,16 @@ A DSH session is an agent at work: tool calls and their output fill its context,
 What is in front of the model at any one moment:
 
 1. the last records of the thread (`recent`), each shown briefly, the one being answered whole;
-2. what memory brings for this scene, decided in the same call: the memories nearest to what is being said, the rounds of earlier conversation nearest to it as they were said (`record`), and what the user asked to be held to (`core.standing`: in every conversation that is remembered, up to twenty-four of them, the most recent first);
-3. `earlier`: one line for each exchange before those, already read into memory, with its time;
-4. the state of work that is out, and anything searched for on purpose.
+2. what memory brings (`notes`), put there with no model asked: the pages of its notebook nearest to what is being said, dated, the rounds of earlier conversation nearest to it as they were said, and what the user asked to be held to (`core.standing`: in every conversation that is remembered, up to twenty-four of them, the most recent first; one about a private matter only when the message speaks of it);
+3. the state of work that is out, and anything searched for on purpose.
 
-Each of the four is a fixed number of bounded pieces, so the length of the conversation adds nothing to a call. What can be large is what arrives at once (a long message, files with it), and that is fitted to the model that speaks: 64,000 characters for a call, or seven tenths of the model's window when that is known and less. What does not fit is cut and marked as cut.
+Each of the three is a fixed number of bounded pieces, so the length of the conversation adds nothing to a call. What can be large is what arrives at once (a long message, files with it), and that is fitted to the model that speaks: 64,000 characters for a call, or seven tenths of the model's window when that is known and less. What does not fit is cut and marked as cut.
 
 Every word of the thread stays in the store. This is the difference from compaction: compaction replaces the past with a summary; here the past is kept, and what is carried is an index to it.
 
 ## Decisions
 
-**Recall is part of thinking.** Inside a host, memory had to be read before the host's model replied: one call, sometimes two, with the user waiting. Here the call that reads the scene and decides which memories apply is the call that writes the reply and names what to do (`speakBody` in `src/prompts.mjs`, `speak` in `prepare`). Everything the core checked before is still checked: the decisions, the anchors, private records used only in the open, the trace. Nothing waits for memory, because memory is no longer a separate step.
+**Nothing waits for memory.** What it remembers is put in front of the call that speaks by closeness alone (`core.prepare` in `src/notebook.mjs`): the nearest pages of its notebook, the asks and the nearest rounds, dated. No model is asked to choose them. The call that writes the reply also names what to do. After the conversation the notebook is written, and while it is asleep its changed pages are gone over, by the rules in `src/notebook.mjs`.
 
 **No hands.** The brain has five acts: delegate to a worker, tell a worker something more, cancel, set itself a time, search its own memory. It cannot read a file, run a command or open a page. Work is asked for in words and read back in words, which is how a person uses a capable colleague, and it means no tool has to be built or maintained here.
 
@@ -77,7 +76,7 @@ Here nothing is polled (`brain/wake.mjs`):
 - A **stimulus** arrives by itself: the user spoke, a worker finished or failed. It is attended at once.
 - An **intention** is a time the mind set: "ask whether the memo was sent, tomorrow at nine". Intentions are kept in the store and the process holds one timer, armed for the nearest of them. A concern with a date is the same thing in memory.
 - **Awake**: stimuli are attended in order. In a quiet moment (twenty seconds with nothing arriving) what just happened is read into memory, one paced round at a time, beside attention and never in front of it.
-- **Asleep**: after five minutes with nobody there and nothing out. Outcomes are read and memory is consolidated in paced rounds (among other things, two memories that say nearly the same thing, whatever they were filed under, are put side by side and may become one); when none is left, nothing runs. No timer exists except for the next intention. Measured in a test: five hours asleep with nothing due is zero timers and zero calls.
+- **Asleep**: after five minutes with nobody there and nothing out. The pages of the notebook that changed are gone over against what was said since, in paced rounds (an end that was missed, a line that says more than its message, two lines that say the same); when none is left, nothing runs. No timer exists except for the next intention. Measured in a test: five hours asleep with nothing due is zero timers and zero calls.
 - **Off** is not asleep. The mind exists only while its process runs. On start it finds what came due meanwhile, attends that first, and is told how long it was away.
 
 What cannot be removed: a change in the world that nobody announces (a mail arriving at a service with no push) has to be looked for by something. That something should be a sensor, in code, which wakes the mind only when there is a difference. It should not be the mind looking on a beat. No such sensor is built yet.
@@ -96,12 +95,12 @@ The conversation has no list of sessions: the present is in focus, what was said
 
 The sky behind the conversation is a window onto the whole of memory, and it can be entered: take hold of the empty sky and pull. There is no button for it on the page itself, because the sky is already there to be taken hold of; the memory list has a plain way in for those who do not pull, and Escape or "Back to the conversation" leads out.
 
-What is drawn there is every memory in use, and each choice says something that is stored:
+What is drawn there is every line of the notebook, and each choice says something that is stored:
 
 - **Where**: all around you, by when it was learned. The newest are nearest the middle and the oldest furthest out, in every direction and at an even density, so the sky grows with what is learned instead of getting crowded, and looking further out is looking further back whichever way you look. You are set down inside it (a young sky, too thin to stand in, is met from just outside). It is not a galaxy seen from above: that is a picture of somebody else's sky.
-- **Together**: a lesson holds the cases it was drawn from around it, joined by lines.
-- **How bright**: how its uses have gone so far (taken up, needed and missed, said to be out of place or wrong). Recall does not read this number: what comes to mind is decided by nearness, so that how a use was received cannot make a memory harder to find. How near is only where you stand: the sky is seen in perspective, with a wide eye, and what is far is small but does not go out.
-- **What shape**: a ring is a matter still open, a cross is a lesson.
+- **Together**: the lines of one page are joined, each to the one written before it, so that a page stands as one constellation (a long page branches in runs of eight).
+- **How bright**: how much it matters now. A standing ask always, a line that matters on a day soon next, then what holds, by how recently it was written; a line no longer so is a faint star, so that what was before can be seen beside what is so now. Recall does not read this number. How near is only where you stand: the sky is seen in perspective, with a wide eye, and what is far is small but does not go out.
+- **What shape**: a ring is a line that matters on a day, a cross is a standing ask.
 
 This was designed for this data and not taken from a graph view. A force-directed graph places things by their links and means nothing where there are few links, which is most memories; here the place itself carries when, and the links carry what was learned from what.
 
@@ -271,7 +270,7 @@ The page turns the samples into the 16 kHz WAV and posts it to `/api/hear` itsel
 3. **Time.** Done: intentions, quiet moments, sleep, the gap after being off. Next: sensors.
 4. **Tools with only a screen.** Through a worker with a browser. Nothing to build here.
 
-Not done, and known: the panel (Review, Memory, Charter, Settings) is not mounted beside the conversation yet, so correcting a memory still happens in words or in the DSH panel; the conversation is one thread with no search; there is no way to attach a file; replies arrive whole, not as they are written; the store is shared with nothing (a DSH plugin store and a brain store are two memories until one is imported into the other).
+Not done, and known: the panel with the last reply, the activity and the charter is in DSH only (this page has the notebook, the sky and its settings), and a line is corrected by saying so; the conversation is one thread whose words cannot be searched from the page; replies arrive whole, not as they are written; the store is shared with nothing (a DSH plugin store and a brain store are two memories until one is imported into the other).
 
 ## Running it
 

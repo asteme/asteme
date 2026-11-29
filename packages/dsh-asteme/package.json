@@ -1,7 +1,7 @@
 {
   "name": "dsh-asteme",
-  "version": "0.13.0-rc.3",
-  "description": "Asteme: someone to talk to whose memory does not fade. It recalls by situation, learns from how each use turned out, and every memory can be traced to words you said.",
+  "version": "0.14.0-rc.1",
+  "description": "Asteme: someone to talk to who keeps its own notebook about you and puts it right itself. Every line rests on words you said, and nobody has to tend it.",
   "keywords": [
     "memory",
     "long-term-memory",

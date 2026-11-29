@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.jpg" alt="Asteme: someone you talk to, and the same one each time. It remembers by situation, and learns from how each use turned out." width="100%">
+  <img src="docs/banner.jpg" alt="Asteme: someone you talk to, and the same one each time. It keeps its own notebook about you, and puts it right itself." width="100%">
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@ A birthday night: "Birthday today. Feels like time's running out." Asteme answer
 
 # ASTEME
 
-Asteme is someone you talk to, and the same one each time. It remembers what you tell it together with the situation it applies to, brings a memory back when that situation comes up again, and changes what comes to mind from how using it turned out.
+Asteme is someone you talk to, and the same one each time. It keeps its own notebook about you: what you tell it, dated, each line resting on the words you said. It writes the notebook after each conversation, puts it right by itself when things change, and brings the pages that matter to mind when you speak of them. Nobody has to tend it.
 
 It runs on your computer. Everything it remembers is in one SQLite file; what you hand it is kept beside that file.
 
@@ -44,23 +44,27 @@ Both talk, remember and keep promises, on the same machinery. Each has a store o
 
 ## What is different about it
 
-Most memory for a language model is a search: text that resembles the message is fetched and placed in front of the model. Asteme starts there too, and differs in what happens around it.
+Most memory for a language model is a search: text that resembles the message is fetched and placed in front of the model. Asteme keeps that search, and differs in what it keeps beside it.
 
-**The situation recalls, not the wording.** You once corrected a memo: "put the decision first, the director only reads three lines." Days later you ask for a one-page pitch for an investor. No word is shared, but it is the same situation (a reader with little time who has to decide), and the memory comes back.
+**It keeps its own notebook, and nobody tends it.** A page for each matter in your life (where you live, your work, your daughter, how you like your mail written), with dated lines. After a conversation it writes what it would want to know next time; when it is idle it rereads the pages that changed against what was said since, and puts them right. Nothing waits for you: there is no queue of memories to confirm and no "is this still true?".
 
-**What you said is found as you said it.** Beside what it has learned, the conversations themselves are searched, in the language they were held in. A date, a number, the order things happened in, what Asteme itself told you last month: they come back in the words that were used, with the day.
+**What changed is ended, not deleted, and time decides what is now.** "We moved back to Osaka" ends the line about Fukuoka on that day, in your words, and the old line stays as what was so before. Something said earlier can never end something said later, whatever a model prefers. "I'm in Tokyo until Friday" holds until Friday and then passes by itself.
 
-**What you ask it to hold to stays in front.** "Whenever I ask for a recipe, check it for peanuts." "If I am about to promise a customer a date, remind me to ask Mira first." Such an ask is not left to memory: it is in front of every reply, it is shown to you, and it ends when you say so.
+**Every line ends at your own words.** Each line quotes the message it rests on, and the code checks the quote is really in that message before anything is written. What you said about your own life is changed only by what you say, not by something the assistant said to you. Open a line and you see each message it rests on, word for word, when it became so, when it ended and why, and every version of its page.
 
-**What you say changes memory; how you took it does not.** Tell it a memory is wrong and it is looked at again. Tell it one does not belong in a kind of situation and it stays out of situations like that. When something was needed and did not come, it learns to come there. Being short with it changes nothing: a reminder you asked for does not go quiet because it was unwelcome once. Nothing fades because it is old, and nothing is deleted because the store grew.
+**What you said is found as you said it.** Beside the notebook, the conversations themselves are searched, in the language they were held in. A date, a number, the order things happened in, what Asteme itself told you last month: they come back in the words that were used, with the day.
 
-**Every memory ends at your own words.** Each one keeps the exact sentence it came from. Open a memory and you see what it rests on, where it applies, every time it was used and how that went, and every change made to it. If you say something is wrong, your word stands over the model's.
+**What you ask it to hold to stays in front.** "Whenever I ask for a recipe, check it for peanuts." "If I am about to promise a customer a date, remind me to ask Mira first." Such an ask is written only from your own words and ended only by them; it is in front of every reply, not left to memory, and it is shown to you.
+
+**A reply does not wait for memory.** Before a reply no model is asked: the nearest pages, the asks and the nearest rounds of earlier conversations are put in front as they are, dated.
+
+**What is private stays out of the way.** A line about your health, your money or anything else you would not want brought up unasked is kept, and comes to mind only when you speak of that matter yourself.
 
 **It keeps promises.** "Ask me again in June" becomes a promise Asteme holds itself, once or repeating, and it speaks first when the time comes.
 
 **It speaks of its own accord.** Something you were uneasy about stays on its mind with no time set. When you come back after a while it may ask how it went, or say nothing: that is its own to decide, and what it is keeping is shown to you and can be taken back.
 
-**It shows what it remembers.** Every memory is one star on a sky behind the conversation, brighter the more it has been of use. Take hold of the empty sky and you are among them.
+**It shows what it remembers.** Every line of the notebook is one star on a sky behind the conversation; the lines of one page sit together, those in front of the last reply glow, and those no longer so are faint. Take hold of the empty sky and you are among them.
 
 ## Try it in a minute
 
@@ -98,14 +102,15 @@ Then open `http://127.0.0.1:4173/?token=preview` on this computer (in PowerShell
 
 ## Use it
 
-**What it needs.** Node 22.13 or newer. A language model: inside DeepSeek Harness, the one you already use there; on its own or over MCP, any OpenAI-compatible endpoint (a URL, a model name and a key). About 400 MB of dependencies, and on first use an embedding model of about 120 MB is downloaded once (multilingual-e5-small; it is kept in `~/.cache/asteme/models` and runs on your computer). The demo above needs only Node.
+**What it needs.** Node 22.13 or newer (inside DeepSeek Harness, the harness's own Node, which DSH 0.2.3 wants at 24.22.3 or newer). A language model: inside DeepSeek Harness, the one you already use there; on its own or over MCP, any OpenAI-compatible endpoint (a URL, a model name and a key). About 400 MB of dependencies, and on first use an embedding model of about 120 MB is downloaded once (multilingual-e5-small; it is kept in `~/.cache/asteme/models` and runs on your computer). The demo above needs only Node.
 
 ### In DeepSeek Harness
 
 Install the plugin `dsh-asteme` (Plugins → Add plugin; it comes from npm, and DSH updates it from there). During installation DSH asks to allow install scripts for three packages it depends on (onnxruntime-node, protobufjs, sharp); allow them and it continues. **ASTEME** then appears in the sidebar.
 
-- The conversation fills the screen. Memories open beside it; "Settings" is about the conversation: how it looks, Asteme itself (name, face, way of speaking, mood), voice and thinking. "Memory" is about everything it remembers: search, the stars, and inside DSH each place where memory is looked after. The memory settings are also in DSH's own settings, under Asteme.
-- The panel keeps what does not belong in the conversation: review, memory, activity, charter, settings.
+- The conversation fills the screen. The notebook opens beside it; "Settings" is about the conversation: how it looks, Asteme itself (name, face, way of speaking, mood), voice and thinking. "Notebook" is about everything it keeps: search, the stars, and inside DSH the panel. The memory settings are also in DSH's own settings, under Asteme.
+- The panel shows what does not belong in the conversation: the last reply (what was in front of it), the notebook, its activity (what it wrote, ended and corrected, and what the code refused), the charter, and settings. There is nothing in it for you to settle.
+- Beside each conversation, in DSH's Session panel (DSH 0.2.3 and later), Asteme's section says whether the conversation is remembered, with the switch, what was in front of its last reply, and the lines written from it.
 - In the harness's own sessions the agent does its work as before, with its own tools, and it is Asteme who speaks there too: the same name, the same way of speaking, the same memory. The exception is a session Asteme itself starts to hand work to: that one stays plain DeepSeek Harness and is given nothing of Asteme's. The conversation with Asteme goes on across all of them, and Asteme can speak first.
 
 ### On its own
@@ -118,7 +123,6 @@ Settings are read from `~/.asteme/brain.json` (or the path in `ASTEME_CONFIG`). 
 
 ```json
 { "model": { "url": "https://your-endpoint/v1", "name": "your-model", "keyEnv": "YOUR_KEY_ENV" },
-  "judge": { "keyEnv": "YOUR_JUDGE_KEY_ENV" },
   "workers": { "dsh": { "command": "dsh", "args": ["acp"], "about": "an agent with files and a shell" } },
   "store": "~/.asteme/memory.sqlite", "port": 4170, "language": "en" }
 ```
@@ -135,7 +139,7 @@ ASTEME_LLM_URL=https://your-endpoint/v1 ASTEME_LLM_KEY=... ASTEME_LLM_MODEL=... 
 node standalone/mcp.mjs
 ```
 
-An MCP server over stdio. The agent calls `asteme_recall` with each user message before answering and `asteme_observe` with its reply afterwards.
+An MCP server over stdio. The agent calls `asteme_recall` with each user message before answering and `asteme_observe` with its reply afterwards; `asteme_rest` when the conversation pauses writes the notebook and puts changed pages right.
 
 ### As a library
 
@@ -150,51 +154,54 @@ await brain.rest();                                                // when idle
 
 ## The conversation
 
-- **The beginning.** A new store, or one wiped clean, has nobody in it yet. Once, before the conversation, it asks for a name, what to call you and how to speak to you (any of it can be left empty, or all of it skipped), and then it is woken. Being woken and named is its first memory: that star falls into the empty sky, stays at the middle of it as the brightest, and then it speaks first.
-- **Stars.** One star is one memory; the newest is near the centre, the oldest far out, and the ones that have been of most use shine brightest. Drag empty sky, pinch, or double-click it to go in; drag to move, wheel to go on through them (forward and back, as far as the sky goes), Shift-drag to turn. However far it has been turned, a pull still moves what is under the hand; `0` or "Level the sky" puts it the right way up again. Something newly learned falls into the sky as a shooting star (this can be turned off).
+- **The beginning.** A new store, or one wiped clean, has nobody in it yet. Once, before the conversation, it asks for a name, what to call you and how to speak to you (any of it can be left empty, or all of it skipped), and then it is woken. Being woken and named is the first line of its notebook: that star falls into the empty sky, stays at the middle of it, and then it speaks first.
+- **Stars.** One star is one line of the notebook, and the lines of one page sit together; the newest is near the centre, the oldest far out. What you asked it to hold to and what matters soon shine brightest, and a line no longer so is faint. Drag empty sky, pinch, or double-click it to go in; drag to move, wheel to go on through them (forward and back, as far as the sky goes), Shift-drag to turn. However far it has been turned, a pull still moves what is under the hand; `0` or "Level the sky" puts it the right way up again. Something newly learned falls into the sky as a shooting star (this can be turned off).
 - **Search.** Type in the search box and the stars that match come to it, one at a time, into a loose arc. Wheel or ↑↓ moves through them, Enter or a click opens one, and the rest stay faint in the sky.
-- **One memory.** Open a star to see its words, what it rests on, when it was learned, and to say it is still true, no longer true, to pause it, or to forget it with its sources.
+- **One line.** Open a star to see its words, each message it rests on (whole), when it became so, when and why it ended, how its page changed, and to have it forgotten with the messages it rests on. Correcting it is done by saying so in the conversation.
 - **Promises.** A promise is a line under the reply that made it, the next time in the header, and it can be cancelled by saying so.
 - **Replies and reactions.** Any message can be answered in place; Asteme can put an emoji on yours, and you can put one on its.
 - **Read marks.** Each side can see when the other read it. Both directions can be turned off.
 - **Taking a message back.** A message of yours can be taken back; what Asteme said in answer goes with it, and work it handed out for it is called back.
 - **Files.** Add, paste or drop up to six files in one message. Text files are read; a picture is looked at when the model can see pictures; a PDF or anything else is passed on to a worker when needed.
-- **Voice.** Replies can be read aloud by DeepSeek's voice when the harness holds a DeepSeek key; the words read are sent to DeepSeek. What is read is the words, not ids or long codes.
-- **While you were elsewhere.** When Asteme has said something you have not seen, one star of its icon in the harness's sidebar is lit, and a browser tab counts it in its title. Opening Asteme can lead to the conversation or to what is waiting in memory; that is chosen in the panel's settings.
+- **Voice.** Replies can be read aloud by DeepSeek's voice when the harness holds a DeepSeek key or account sign-in; the words read are sent to DeepSeek. Where DSH's own reading aloud is on (DSH 0.2.3 and later, in Plugins), Asteme reads through it, with the voice chosen there. What is read is the words, not ids or long codes.
+- **While you were elsewhere.** When Asteme has said something you have not seen, one star of its icon in the harness's sidebar is lit, and a browser tab counts it in its title. Opening Asteme can lead to the conversation or to the last reply and the notebook; that is chosen in the panel's settings.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  M[Your message] --> R[Recall by situation]
-  R --> A[Decide what belongs in the reply]
-  A --> P[Reply]
-  P --> O[Read how it went from what you say next]
-  O --> S[Look back while idle: reread, compare, draw lessons]
-  S --> R
-  O --> R
+  M[Your message] --> F[Nearest pages, asks and earlier rounds: no model call]
+  F --> P[Reply]
+  P --> W[Write the notebook: dated lines quoting your words]
+  W --> I[While idle: reread changed pages against what was said since, and put them right]
+  I --> F
 ```
 
-Before a reply, the message calls up what is nearest to it in meaning: memories, and rounds of earlier conversations as they were said. One model call reads the situation and decides which of them belong. After the reply, the exchange is read into memory, your sentence kept as the ground for anything learned. Later, what you write next is read for what you say about a memory that was used: that it is wrong, or that it does not belong there. That changes it; whether you were pleased does not. While idle, it rereads exchanges that stood out (a correction, a surprise, a promise), compares memories that may disagree or say the same thing twice (and keeps one of the two), and draws lessons from separate occasions.
+Before a reply, the pages nearest to the message (in meaning, by a small embedding model on your computer), the standing asks, and the nearest rounds of earlier conversations are put in front of the model that replies, dated. No model is asked to choose. After the reply, the model writes the notebook from what was just said: lines added, lines ended on the day something changed, lines corrected. While idle, it rereads each page that changed against what was said since, and puts it right: an end that was missed, a line that says more than its message, a liking given to the wrong person, a temporary state whose day has passed, two lines that say the same.
 
-The code never decides what something means. It checks structure: that a quote is exact, that an id exists, that a revision has not moved. Meaning is left to the model, and everything the model writes has to point at a stored record.
+The code never decides what something means. It holds what the model writes to the words: a quote must be in the message it names; what ends or corrects a line must have been said no earlier than what the line rests on; a standing ask is made and ended only by your own words; a line from your own words is changed only by yours; what is said in a project that keeps to itself changes nothing outside it; and a message taken back while the model is writing is not written from. What fails a check is refused, and the refusal is counted with its reason.
+
+Measured on six short lives told over months (`eval/lifelong.mjs`), with nobody touching memory, this version answered 15 of 15 questions right in English and 13 of 15 in Japanese, and left nothing for a person to settle; two runs of the memory before it (separate cards, as the 0.13 builds kept them) answered 26 of 30 and 21 of 30, and left 9 things for a person to settle. On 60 LongMemEval questions the notebook answered 51, against 46 for searching the conversations alone. The details are in `eval/README.md`.
 
 **Recurring work is split.** A repeating promise of Asteme's own ("every morning", "every Friday at five") is held by Asteme, with the time kept in its own store: it is not registered in DeepSeek Harness's scheduled tasks and does not appear in the harness's list. The harness is asked only when actual work has to happen at that time. When such a promise is waiting, Asteme starts together with the harness, so the time arrives even with its page never opened.
 
 ## Your data
 
-- Everything is in one SQLite file on your machine; files you hand over are kept beside it. There is no telemetry. It reaches the network only for the model endpoints you configure, for an optional judge or voice, and once to download the local embedding model.
+- Everything is in one SQLite file on your machine; files you hand over are kept beside it. There is no telemetry. It reaches the network only for the model endpoints you configure, for an optional voice, and once to download the local embedding model.
 - **Export and import** a complete copy, conversations included. Importing adds what is missing and never overwrites.
-- **A diary**: one Markdown file per month of what was said, what it took from it and how that went.
+- **A diary**: one Markdown file per month of what was said, and what it wrote in the notebook, ended and corrected.
 - **Automatic backups** once a day. Only old copies are thinned out, never what it remembers.
-- **Forgetting is real**: forgetting a memory with its source messages removes them from every table, and an import cannot bring them back.
+- **Forgetting is real**: forgetting a line with the messages it rests on removes them from every table and from every kept version of every page; a line those messages had ended holds again, as if they had not been said; and an import cannot bring them back. Before you confirm, you are shown every message that goes, every other line that goes with them, and every line that holds again.
 - **A private conversation** is remembered as order and counts, with the words left out; nothing in it is read into memory or brought into it.
-- **Projects** can keep what is learned in them to themselves, and one memory can be kept to its project.
+- **A private line** (health, money, anything you would not want brought up unasked) is kept, and is put in front of a reply only when your message speaks of that matter; a copy made for a developer's report leaves its words out.
+- **Projects** can keep what is said in them to themselves (it is shown nowhere else and changes nothing outside), or be left out of memory altogether.
+- **From an earlier version** (0.12, or a 0.13 build): its memories are brought into the notebook once, on opening, with no model asked: each becomes a dated line resting on the same words. One you had paused is left out; one you had kept to its project stays there.
 
 ## Limits, today
 
 - Early. Behavior can still change between versions.
-- A reply may wait for memory: reading the situation and choosing from it is one model call, and with a reasoning model that has taken ten to twenty seconds, sometimes more. A small decision model (the judge) can take that place when one is configured, and then the reply no longer waits for it.
+- The notebook is written by a model. The code holds it to the words (quotes, time order, your words for asks and for your own life), and nothing is deleted unless you forget it; but a model that misreads can still write a wrong line, and it stands until something said later shows otherwise. Each change is listed, with its reason, under Activity.
+- What is measured is short lives told over months, and LongMemEval; not yet years of one person's real use.
 - A picture given to the conversation is looked at when the model can see pictures; other files that are not text (a PDF, a recording) are not read by Asteme itself: it hands them to DSH with their path when the work needs them opened.
 - Reading aloud uses a lent voice only (the voices installed on the computer are not used). A voice service of your own (an OpenAI-compatible one, or a local server) is set in the settings file; there is no screen for it yet.
 - Tests and the plugin build run on Windows, macOS and Linux in CI. By eye, it has been used on Windows and checked on Linux; macOS has not been looked at by a person yet.

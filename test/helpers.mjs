@@ -5,6 +5,7 @@
 // model whose answers are scripted per purpose.
 import { Log } from "../src/log.mjs";
 import { Asteme } from "../src/core.mjs";
+import { Notebook } from "../src/notebook.mjs";
 
 // Words that belong to the same situation. Two texts are close when they touch
 // the same situations, whatever words they use to do it.
@@ -101,3 +102,20 @@ export const DIRECTOR = {
   text: "Lead with the decision for this director", about: "how this director reads",
   concrete: "Writing a memo for the director", general: "Writing a document for a busy decision maker",
 };
+
+/** A notebook on a clock the test moves: say() and end() record a conversation, read(edits) lets the notebook be written from it as a model would. */
+export function notebookWorld(t, { embed = situationEmbedder() } = {}) {
+  let clock = Date.parse("2026-01-12T09:00:00Z");
+  const log = new Log(":memory:", () => clock);
+  t?.after(() => log.close());
+  const core = new Notebook({ log, identity: scope, embed });
+  const seqs = new Map();
+  const say = (text, session = "s", role = "user") => {
+    const seq = seqs.get(session) ?? 0; seqs.set(session, seq + 1);
+    log.ingest(scope, session, [{ seq, role, kind: `${role}/message`, content: text, occurredAt: clock }]);
+    return log.events(scope, session).at(-1);
+  };
+  const end = (session = "s") => { const seq = seqs.get(session) ?? 0; seqs.set(session, seq + 1); log.ingest(scope, session, [{ seq, role: "unknown", kind: "turn/end", content: "", occurredAt: clock }]); };
+  const read = async (edits) => { for (const turn of log.pending(scope, "experienced")) await core.reflect(turn, async () => ({ edits: typeof edits === "function" ? edits() : edits })); };
+  return { log, core, say, end, read, tick: days => (clock += days * 86400000), now: () => clock };
+}

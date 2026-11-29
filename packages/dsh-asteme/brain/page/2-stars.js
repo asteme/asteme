@@ -6,8 +6,8 @@
 // sky: you stand near the middle of your own, and there are stars in every
 // direction, also behind you. The newest are nearest and the oldest furthest,
 // so looking further out is looking further back, whichever way you look, as
-// it is in the real sky. A lesson holds the cases it was drawn from close
-// around it. What has been of use is bright; what has been out of place or wrong is faint.
+// it is in the real sky. The lines of one page of the notebook stand together, joined by
+// faint lines, as one constellation. What holds is bright; what no longer holds is faint.
 // Pulled far enough back, the whole of it is seen at once, as a ball of stars.
 // Nothing here is drawn that is not a stored memory.
 let spaceOn = false,
@@ -82,8 +82,6 @@ let cam = { x: 0, y: 0, z: 0, k: 1, q: FLAT },
   anchor = null,
   glide = null,
   spin = null,
-  lean = { x: 0, y: 0 },
-  leanTo = { x: 0, y: 0 },
   touched = 0;
 // No nearer than this: closer in, a screen holds a handful of stars and nothing to steer by.
 const NEAREST = 2.8;
@@ -121,10 +119,8 @@ const chart = (map) => {
     m.wz = up * r;
     m.ph = hash(m.id, 5) * 6.2832;
   });
-  // What is joined by a line stands together. A lesson and the cases it was drawn from, a second lesson drawn from one of the same cases, a lesson drawn
-  // from a lesson: each such family gathers around the one of them that is oldest (the first star, if it is among them), which keeps its own place in time.
-  // The others give up theirs: a line across half the sky says less than two stars side by side. (Before, a case stood by the first lesson drawn from it
-  // and by no other, and a lesson never moved, so every further tie was a line as long as the two happened to be apart.)
+  // What is joined by a line stands together. The lines of one page gather around the first of them, the oldest, which keeps its own place in time; the others
+  // give up theirs: a line across half the sky says less than two stars side by side.
   families(map, (c, m, hub) => {
     const a = hash(c.id, 4) * 6.2832,
       up = 2 * hash(c.id, 8) - 1,
@@ -190,9 +186,22 @@ const heading = (q) => {
 };
 // Through the eye: a point of the sky to a point of the screen, with how far away it is (1 at the point looked at).
 let view = { m: qmat(FLAT), d: FOCAL };
-// Across the screen is x, down it is y, and toward you is z. The view leans a little with the pointer, on top of where the sky is turned.
+// Across the screen is x, down it is y, and toward you is z. The sky moves only when it is moved: it used to lean a little after the pointer,
+// and that read as the sky turning by itself under the hand before anything was pulled.
 const sight = () => {
-  view = { m: qmat(lean.x || lean.y ? qmul(qmul(qabout(1, 0, 0, lean.y), qabout(0, 1, 0, -lean.x)), cam.q) : cam.q), d: FOCAL / cam.k };
+  view = { m: qmat(cam.q), d: FOCAL / cam.k };
+};
+// The sky turns about its own middle, where the stars are gathered round, wherever the eye has moved to: the ball of stars turns in the hand,
+// and the eye is not swung about the point it happens to look at. Given the new turn, the eye is put where the middle stays where it was on
+// the screen.
+const qconj = (q) => [-q[0], -q[1], -q[2], q[3]];
+const qrot = (q, v) => {
+  const m = qmat(q);
+  return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+};
+const turned = (q) => {
+  const p = qrot(qmul(qconj(q), cam.q), [cam.x, cam.y, cam.z]);
+  return hold({ ...cam, q, x: p[0], y: p[1], z: p[2] });
 };
 const through = (wx, wy, wz) => {
   const m = view.m,
@@ -214,16 +223,6 @@ const under = (px, py) => {
     vx = (px - innerWidth / 2) / cam.k,
     vy = (py - innerHeight / 2) / cam.k;
   return { x: cam.x + m[0] * vx + m[3] * vy, y: cam.y + m[1] * vx + m[4] * vy, z: cam.z + m[2] * vx + m[5] * vy };
-};
-// Taking hold of the sky to turn it is taking hold of a ball: the point under the hand goes where the hand goes, and coming back to where the pull began puts the sky back as it was. Out past the ball's edge the pull rolls it about the line of sight.
-const ball = (px, py) => {
-  const R = Math.min(innerWidth, innerHeight) * 0.46,
-    x = (px - innerWidth / 2) / R,
-    y = (py - innerHeight / 2) / R,
-    d2 = x * x + y * y,
-    z = d2 <= 0.5 ? Math.sqrt(1 - d2) : 0.5 / Math.sqrt(d2),
-    n = Math.hypot(x, y, z);
-  return [x / n, y / n, z / n];
 };
 // Where a memory is drawn: where it hangs behind the conversation, where it stands in the sky, or on its way between the two.
 // Each star keeps the one place it was last drawn at: with thousands of them, a new one for each at every frame is most of the work.
@@ -309,7 +308,7 @@ const enterSpace = () => {
   tip.classList.remove("on");
   closeSheet();
   document.activeElement?.blur?.();
-  $("spacehint").textContent = say(look.pull === "turn" ? "brainSpaceHintTurn" : "brainSpaceHint");
+  $("spacehint").textContent = say((look.pull ?? "turn") === "turn" ? "brainSpaceHintTurn" : "brainSpaceHint");
   $("spacehint").classList.add("on");
   clearTimeout(enterSpace.hint);
   enterSpace.hint = setTimeout(() => $("spacehint").classList.remove("on"), 9000);
@@ -516,7 +515,6 @@ const draw = (t = performance.now()) => {
         all = new Map();
         cam = { x: 0, y: 0, z: 0, k: 1, q: FLAT };
         flight = null;
-        lean = { x: 0, y: 0 };
       }
     }
   }
@@ -568,7 +566,7 @@ const draw = (t = performance.now()) => {
       const rate = Math.hypot(spin.x, spin.y, spin.z);
       if (rate < 0.00004) spin = null;
       else {
-        cam = { ...cam, q: qunit(qmul(qabout(spin.x / rate, spin.y / rate, spin.z / rate, rate * dt), cam.q)) };
+        cam = turned(qunit(qmul(qabout(spin.x / rate, spin.y / rate, spin.z / rate, rate * dt), cam.q)));
         const f = Math.pow(0.9955, dt);
         spin.x *= f;
         spin.y *= f;
@@ -588,11 +586,8 @@ const draw = (t = performance.now()) => {
       !document.body.classList.contains("sheet-on") &&
       document.activeElement !== $("find")
     )
-      cam = { ...cam, q: qunit(qmul(cam.q, qabout(0, 0, 1, dt * 0.000016))) };
+      cam = turned(qunit(qmul(cam.q, qabout(0, 0, 1, dt * 0.000016))));
   }
-  // The view leans a little toward the pointer: near things move more than far ones, which is what depth is.
-  lean.x += (leanTo.x * space - lean.x) * 0.06;
-  lean.y += (leanTo.y * space - lean.y) * 0.06;
   sight();
   if (spaceOn && !flight && (draw.n = (draw.n ?? 0) + 1) % 12 === 0) document.body.classList.toggle("turned", askew());
   if (level === "off" && !space) return;
@@ -615,12 +610,12 @@ const draw = (t = performance.now()) => {
     const p = spot(s, e);
     if (p && p.x > -40 && p.x < W + 40 && p.y > -40 && p.y < H + 40) at.set(id, p);
   }
-  // A lesson is joined to the cases it was drawn from.
-  const lessons = new Set([...at.keys()].filter((id) => source.get(id).kind === "lesson").slice(0, e > 0.5 ? 90 : 14));
+  // The lines of one page are joined, each to the one written before it: a page is one constellation, drawn faintly.
+  const joined = new Set([...at.keys()].filter((id) => source.get(id).from?.length).slice(0, e > 0.5 ? 500 : 60));
   g.lineWidth = 0.6 + 0.3 * e;
   for (const id of at.keys()) {
     const s = source.get(id);
-    if (lessons.has(id) || id === hover)
+    if (joined.has(id) || id === hover)
       for (const from of s.from ?? []) {
         const a = at.get(id),
           o = source.get(from),
@@ -631,6 +626,7 @@ const draw = (t = performance.now()) => {
             (found ? 0.4 : 1) *
             (wheel.veil ? Math.min(clearOf(a.x, a.y), clearOf(b.x, b.y)) : 1) *
             (0.16 + 0.14 * e) *
+            (s.ended || o?.ended ? 0.45 : 1) *
             Math.min(1, 1.5 - 0.5 * a.far) *
             (at.has(from) && front.has(id) ? 1 : e * e);
           g.beginPath();
@@ -892,7 +888,7 @@ const draw = (t = performance.now()) => {
       g.lineTo(p.x + d, p.y - d);
       g.stroke();
     }
-    if (s.kind === "lesson" || glow) {
+    if ((s.kind === "lesson" && !s.ended) || glow) {
       g.lineWidth = 0.8;
       g.globalAlpha = alpha * (s.kind === "lesson" ? 0.55 : glow * 0.7);
       const k = r * 3.2;
@@ -980,13 +976,13 @@ const draw = (t = performance.now()) => {
     g.arc(p.x, p.y, 4 + OUT(k) * (l.home ? 15 : 10), 0, 7);
     g.stroke();
   }
-  // Close in, a lesson says what it is.
+  // Close in, the lines that hold say what they are.
   if (e > 0.9 && cam.k >= 0.9 && !found) {
     g.font = lettered(12);
     g.textBaseline = "middle";
     const put = [];
     // The nearer ones first; one that would lie over another already written is left unsaid.
-    for (const id of [...lessons].sort((a, b) => at.get(a).far - at.get(b).far)) {
+    for (const id of [...at.keys()].filter((id) => !source.get(id).ended).sort((a, b) => at.get(a).far - at.get(b).far)) {
       const s = source.get(id),
         p = at.get(id);
       if (!p || p.far > 1.5 || s.private || !s.text || put.length >= 14) continue;
@@ -1144,14 +1140,18 @@ const nearest = (x, y) => {
 const showTip = (id, x, y, text) => {
   const s = sky().get(id) ?? stars.get(id);
   if (!s) return;
-  tip.replaceChildren(el("b", "muted", say("kind_" + s.kind)), document.createTextNode(text ?? (s.private ? say("brainPrivateShow") : s.text)));
+  tip.replaceChildren(
+    el("b", "muted", (s.page || say("kind_" + s.kind)) + (s.ended ? " · " + say("brainEnded") : "")),
+    document.createTextNode(text ?? (s.private ? say("brainPrivateShow") : s.text)),
+  );
   tip.style.left = Math.min(x + 14, innerWidth - 370) + "px";
   tip.style.top = Math.min(y + 14, innerHeight - 120) + "px";
   tip.classList.add("on");
 };
 const BUSY = "button, textarea, input, select, a, .ask, #sheet, #spacebar, #birth";
 addEventListener("mousemove", (e) => {
-  if (spaceOn) leanTo = { x: (e.clientX / innerWidth - 0.5) * 0.11, y: (e.clientY / innerHeight - 0.5) * 0.07 };
+  // The slow turn the sky makes when left alone waits while the pointer is moving over it: it is not the hand turning it.
+  if (spaceOn) touched = performance.now();
   if (grabbed?.moved) return;
   const id = e.target.closest(BUSY) ? null : nearest(e.clientX, e.clientY);
   if (id !== hover) {
@@ -1178,10 +1178,11 @@ addEventListener("click", (e) => {
 });
 // Taking hold of the sky. In the conversation, a pull on the empty sky (not on
 // anything said, not on a control) loosens it; so does spreading two fingers,
-// or pressing twice on empty sky. Among the stars the same hold moves the sky
-// and lets it go on a little when released; held with Shift, or with the
-// other button, it turns and tips the sky instead. The wheel or two fingers
-// bring it nearer or further, and Escape lets go.
+// or pressing twice on empty sky. Among the stars the same hold turns the ball
+// of stars about its middle, the way it is pulled, and lets it go on a little
+// when released; held with Shift, or with the other button, it moves the sky
+// instead (the other way round if the user chose so). The wheel or two
+// fingers bring it nearer or further, and Escape lets go.
 const SOLID = BUSY + ", .entry, .line, header, form, .empty, .problem";
 const touches = new Map();
 let spread = 0;
@@ -1214,7 +1215,7 @@ addEventListener("pointerdown", (e) => {
     sx: 0,
     sy: 0,
     sz: 0,
-    turn: spaceOn && (look.pull === "turn") !== (e.shiftKey || e.button === 2),
+    turn: spaceOn && ((look.pull ?? "turn") === "turn") !== (e.shiftKey || e.button === 2),
     moved: false,
   };
 });
@@ -1253,22 +1254,20 @@ addEventListener("pointermove", (e) => {
   touched = now;
   // The pull that let it loose carries you in; it does not also drag the sky about.
   if (grabbed.entering || flight) return;
-  // Turning: the sky is a ball in the hand. What is under the hand goes with it, whichever way the sky has been turned before, and back at the place the pull began the sky is as it was.
+  // Turning: the ball of stars turns the way the hand moves, about its own middle: across the screen it turns about the upright line, up and
+  // down about the level one, and it never rolls about the line toward you, wherever on the screen the pull began. (It used to be a ball
+  // under the hand, centred on the screen: a pull near an edge rolled the sky, and that felt like turning about the pointer.)
   if (grabbed.turn) {
-    const b = ball(e.clientX, e.clientY);
-    if (!grabbed.b0) {
-      grabbed.b0 = grabbed.bp = b;
-      grabbed.q0 = cam.q;
-      return;
-    }
-    const step = qbetween(grabbed.bp, b),
-      n = Math.hypot(step[0], step[1], step[2]),
-      w = n > 1e-9 ? (2 * Math.asin(Math.min(1, n))) / ms / n : 0;
-    grabbed.sx = 0.7 * grabbed.sx + 0.3 * step[0] * w;
-    grabbed.sy = 0.7 * grabbed.sy + 0.3 * step[1] * w;
-    grabbed.sz = 0.7 * grabbed.sz + 0.3 * step[2] * w;
-    grabbed.bp = b;
-    cam = { ...cam, q: qunit(qmul(qbetween(grabbed.b0, b), grabbed.q0)) };
+    const n = Math.hypot(dx, dy);
+    if (n < 1e-6) return;
+    const R = Math.min(innerWidth, innerHeight) * 0.46,
+      a = n / R,
+      ax = -dy / n,
+      ay = dx / n;
+    grabbed.sx = 0.7 * grabbed.sx + (0.3 * ax * a) / ms;
+    grabbed.sy = 0.7 * grabbed.sy + (0.3 * ay * a) / ms;
+    grabbed.sz = 0;
+    cam = turned(qunit(qmul(qabout(ax, ay, 0, a), cam.q)));
     return kick();
   }
   // Moving: the sky slides under the hand, across the screen as the screen lies, however the sky is turned.

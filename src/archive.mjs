@@ -158,6 +158,24 @@ export const archive = {
     const full = this.exportArchive(), tables = { ...full.tables };
     const shorten = (table, column, change) => { const t = tables[table]; if (!t) return; const at = t.columns.indexOf(column); if (at < 0) return; tables[table] = { ...t, rows: t.rows.map(r => { const next = change(r[at], r); return next === r[at] ? r : r.map((v, n) => n === at ? next : v); }) }; };
     const trimmed = (text, n) => typeof text === "string" && text.length > n ? `${text.slice(0, n)} …[${text.length - n} more characters left out of this reduced copy]` : text;
+    // What the notebook keeps private stays out of a copy made for a developer: the words of a private line, the messages it rests on, and the line
+    // wherever a reading put it in front of a reply. Its dates and counts stay, which is what a diagnosis reads.
+    const privateText = new Set(), privateSources = new Set();
+    for (const table of ["page", "page_history"]) { const t = tables[table], at = t?.columns.indexOf("data"); if (!t || at < 0) continue;
+      for (const r of t.rows) { try { const d = JSON.parse(r[at]), page = d.page ?? d;
+        for (const l of page.lines ?? []) if (l.private) { privateText.add(l.text); for (const w of l.was ?? []) privateText.add(w.text); for (const id of [...(l.sources ?? []), ...(l.ended?.sources ?? [])]) privateSources.add(id); } } catch { /* not a page */ } } }
+    const veil = page => ({ ...page, lines: (page.lines ?? []).map(l => l.private ? { ...l, text: "(private)", quote: "", quotes: [], about: [], was: [], ...(l.ended ? { ended: { ...l.ended, quote: "", why: "" } } : {}) } : l) });
+    shorten("page", "data", raw => { try { return JSON.stringify(veil(JSON.parse(raw))); } catch { return raw; } });
+    shorten("page_history", "data", raw => { try { const h = JSON.parse(raw); return JSON.stringify({ ...h, page: veil(h.page ?? {}) }); } catch { return raw; } });
+    for (const table of ["events", "received"]) shorten(table, "data", raw => { try { const e = JSON.parse(raw); return privateSources.has(e.id) && typeof e.content === "string" ? JSON.stringify({ ...e, content: "(private)" }) : raw; } catch { return raw; } });
+    shorten("attention", "data", raw => {
+      if (!privateText.size && !privateSources.size) return raw;
+      let text = raw;
+      try { const t = JSON.parse(raw); if (Array.isArray(t.passages) && t.passages.some(r => (r.events ?? []).some(id => privateSources.has(id))))
+        text = JSON.stringify({ ...t, passages: t.passages.map(r => (r.events ?? []).some(id => privateSources.has(id)) ? { ...r, said: "(private)", replied: "(private)" } : r) }); } catch { /* left as it is */ }
+      for (const words of privateText) if (words && words.length >= 4) text = text.split(JSON.stringify(words).slice(1, -1)).join("(private)");
+      return text;
+    });
     for (const table of ["events", "received"]) shorten(table, "data", (raw) => { let e; try { e = JSON.parse(raw); } catch { return raw; }
       const tool = e.role === "tool" || String(e.kind ?? "").startsWith("tool/"), n = e.role === "user" ? Infinity : tool ? toolChars : replyChars;
       if (typeof e.content !== "string" || e.content.length <= n) return raw;
@@ -241,11 +259,29 @@ export const archive = {
             put.run(r[col("id")], r[col("owner")], r[col("data")]); count++;
           }
           added[name] = count;
-        } else if (name === "experience_history" || name === "journal") {
-          // These are numbered locally, so the same row is recognized by its content.
+        } else if (name === "page") {
+          // A page this store has is not replaced by the archive's: the lines this store lacks are added, an end or a correction made there is
+          // taken where it is the later word, and nothing here is lost. Lines resting on what was forgotten here do not come back.
+          let count = 0;
+          const get = db.prepare("SELECT data FROM page WHERE owner=? AND id=?"), put = db.prepare("INSERT INTO page(id,owner,data) VALUES (?,?,?) ON CONFLICT(owner,id) DO UPDATE SET data=excluded.data");
+          const history = db.prepare("INSERT INTO page_history(owner,id,at,data) VALUES(?,?,?,?)");
+          for (const r of t.rows) {
+            const owner = r[col("owner")], id = r[col("id")], old = get.get(owner, id), incoming = withoutForgotten(JSON.parse(r[col("data")]), forgotten);
+            if (!incoming.lines.length) continue;
+            const merged = old ? mergePage(JSON.parse(old.data), incoming) : incoming;
+            if (old && merged === null) continue;
+            const next = { ...merged, version: Math.max(merged.version ?? 0, old ? JSON.parse(old.data).version ?? 0 : 0, incoming.version ?? 0) + (old ? 1 : 0), at: this.log.now() };
+            put.run(id, owner, JSON.stringify(next));
+            if (old) history.run(owner, id, next.at, JSON.stringify({ why: "brought in from an archive", page: next }));
+            count++;
+          }
+          added[name] = count;
+        } else if (name === "experience_history" || name === "journal" || name === "page_history") {
+          // These are numbered locally, so the same row is recognized by its content. A kept version of a page holding what was forgotten here stays out.
           const key = name === "journal" ? ["at", "kind", "data"] : ["owner", "id", "data"];
           const seen = new Set(db.prepare(`SELECT ${key.join(",")} FROM ${name}`).all().map(r => key.map(k => r[k]).join("\u0000")));
-          insert(name, t, { without: ["seq"], skip: r => seen.has(key.map(k => r[col(k)]).join("\u0000")) });
+          const holdsForgotten = r => name === "page_history" && forgotten.size > 0 && [...forgotten].some(id => String(r[col("data")]).includes(id));
+          insert(name, t, { without: ["seq"], skip: r => seen.has(key.map(k => r[col(k)]).join("\u0000")) || holdsForgotten(r) });
         } else if (name === "state" || name === "cursors") {
           // Settings already here win. Counters and cursors only move forward.
           const [k, v] = name === "state" ? ["key", "data"] : [null, "next_seq"];
@@ -306,6 +342,8 @@ export const archive = {
       if (!items.has(row.id) || !h.item?.text || /^Screened as /.test(h.reason ?? "")) continue;
       day(h.at).took.push({ at: h.at, fresh, text: h.item.text, reason: L.reason[h.reason] ?? h.reason, closed: !["active", "doubtful"].includes(h.item.status) });
     }
+    // The notebook tells what it wrote, ended and fixed from its kept versions of the pages.
+    for (const t of this.diaryTook?.(L) ?? []) day(t.at).took.push(t);
     for (const row of this.log.db.prepare("SELECT data FROM attention WHERE owner=? ORDER BY rowid").all(this.owner)) {
       const t = JSON.parse(row.data);
       if (!t.delivered?.length && !t.passages?.length) continue;
@@ -344,11 +382,12 @@ export const archive = {
     const group = (title, list) => list.length ? [`## ${title}`, "", ...list.map(i => `- ${oneLine(i.text, 400)}${i.evidence?.at(-1)?.quote ? `\n  > ${oneLine(i.evidence.at(-1).quote, 200)}` : ""}`), ""] : [];
     const core = this.core();
     files.push({ name: "memories.md", text: [`# ${L.title} · ${L.knows}`, "", `*${iso(this.log.now())}*`, "",
-      ...(core.habits?.length ? [`## ${L.always}`, "", ...core.habits.filter(h => h.text).map(h => `- ${oneLine(h.text, 300)}`), ""] : []),
-      ...group(L.lessons, now.filter(i => i.kind === "understanding" && i.level === "lesson")),
-      ...group(L.noted, now.filter(i => i.kind === "understanding" && i.level !== "lesson")),
-      ...group(L.open, now.filter(i => i.kind === "concern")),
-      ...group(L.past, closed)].join("\n") });
+      ...(this.diaryKnows ? this.diaryKnows(L, oneLine) : [
+        ...(core.habits?.length ? [`## ${L.always}`, "", ...core.habits.filter(h => h.text).map(h => `- ${oneLine(h.text, 300)}`), ""] : []),
+        ...group(L.lessons, now.filter(i => i.kind === "understanding" && i.level === "lesson")),
+        ...group(L.noted, now.filter(i => i.kind === "understanding" && i.level !== "lesson")),
+        ...group(L.open, now.filter(i => i.kind === "concern")),
+        ...group(L.past, closed)])].join("\n") });
     return files;
   },
 
@@ -423,7 +462,7 @@ export const archive = {
     if ((h.failed ?? 0) + (h.timeouts ?? 0) > 0) add("calls-failing", `${h.failed} of ${h.calls} model calls failed in the last day (${h.timeouts} timed out, ${h.cut} cut short for good)`);
     // Cut off and asked again with more room: the work went on, at the price of a second call.
     const again = Object.entries(h.purposes ?? {}).filter(([, v]) => v.again);
-    if ((data.preparation?.crowded ?? 0) > 0) add("candidates-crowded", `in ${data.preparation.crowded} readings more memories were called than one reading has room for; the rest were left out by rank`);
+    if (!data.notebook && (data.preparation?.crowded ?? 0) > 0) add("candidates-crowded", `in ${data.preparation.crowded} readings more memories were called than one reading has room for; the rest were left out by rank`);
     // Told by the host, from its own process. The embedding model's libraries belong in the embedding process; here they collide with the host's.
     if (data.native?.onnxruntime?.length) add("native-in-host", `the inference runtime is loaded in the host's own process (${data.native.onnxruntime.slice(0, 2).join(", ")}); it stays until the host is restarted`);
     if ((data.native?.copiesOfSharp ?? 0) > 1) add("two-image-libraries", `two copies of the image library are loaded in the host's own process (${data.native.sharp.slice(0, 4).join(", ")}); the host's picture reading can fail until it is restarted`);
@@ -431,11 +470,14 @@ export const archive = {
     if (Object.keys(data.host?.refusals ?? {}).length) add("provider-refusing", `the provider refused calls: ${JSON.stringify(data.host.refusals)}`);
     if ((data.reflection?.unread ?? 0) > 10) add("backlog", `${data.reflection.unread} exchanges are waiting to be read into memory`);
     if (data.reflection?.failing?.length) add("unreadable", `${data.reflection.failing.length} exchanges keep failing to be read into memory`);
+    // The notebook's own: edits the code refused are the model writing what the record does not bear out; most of the reasons are ordinary, a rise is not.
+    const refused = Object.values(data.notebook?.edits.refused ?? {}).reduce((n, x) => n + x, 0), applied = Object.values(data.notebook?.edits.applied ?? {}).reduce((n, x) => n + x, 0);
+    if (refused > 0 && refused > applied) add("edits-refused", `the code refused ${refused} notebook edits and applied ${applied}: ${oneLine(JSON.stringify(data.notebook.edits.refused), 200)}`);
     if (p.failed) add("readings-failed", `${p.failed} of ${p.readings} readings before a reply failed`);
-    if (p.undecided || p.unanswered) add("undecided", `the model left candidates undecided in ${p.undecided + p.unanswered} of ${p.withCandidates} readings that had any`);
-    if (p.readings >= 10 && p.withCandidates === 0 && data.memory.total > 0) add("nothing-recalled", `${data.memory.total} memories, and none was a candidate in ${p.readings} readings`);
-    if (data.judge && !p.shadow && p.withCandidates > 0) add("judge-silent", "a judge is set, and no reading with candidates has its answers beside the model's");
-    if (data.outcomes.deliveries > 0 && data.outcomes.assessed === 0 && !data.outcomes.waiting?.length) add("no-outcomes", `${data.outcomes.deliveries} deliveries and no outcome read for any`);
+    if (!data.notebook && (p.undecided || p.unanswered)) add("undecided", `the model left candidates undecided in ${p.undecided + p.unanswered} of ${p.withCandidates} readings that had any`);
+    if (!data.notebook && p.readings >= 10 && p.withCandidates === 0 && data.memory.total > 0) add("nothing-recalled", `${data.memory.total} memories, and none was a candidate in ${p.readings} readings`);
+    if (!data.notebook && data.judge && !p.shadow && p.withCandidates > 0) add("judge-silent", "a judge is set, and no reading with candidates has its answers beside the model's");
+    if (!data.notebook && data.outcomes.deliveries > 0 && data.outcomes.assessed === 0 && !data.outcomes.waiting?.length) add("no-outcomes", `${data.outcomes.deliveries} deliveries and no outcome read for any`);
     return out;
   },
   report(now = this.log.now(), extra = {}) {
@@ -475,19 +517,31 @@ export const archive = {
       selfcheck: this.log.state("selfcheck", null),
       errors, errorsLast, reflection: d.reflection, outcomes: d.outcomes, sleep: d.sleep, health: d.health,
       memory: { total: items.length, byKind: tally(items.map(i => `${i.kind}/${i.level ?? "case"}`)), byStatus: tally(items.map(i => i.paused ? "paused" : i.status)) },
+      // From 0.14 memory is a notebook: pages of dated lines, what ended, and the edits the code refused.
+      ...(this.notebookReport ? { notebook: this.notebookReport() } : {}),
       events: this.log.db.prepare("SELECT COUNT(*) AS n FROM events").get().n,
       // What 0.13 changed, counted, so that how it does in a real store can be read without opening the store: how far the record is indexed,
       // the standing asks, how many model calls came before replies, and in what script the situations memories are recalled by are written.
       // Counts only: no words of any message or memory.
       recall: (() => {
         const db = this.log.db, one = (q, ...a) => { try { return db.prepare(q).get(...a)?.n ?? null; } catch { return null; } };
-        const mark = this.log.state(`record-index:${this.owner}`, null), top = one("SELECT MAX(rowid) AS n FROM events") ?? 0;
-        const record = { messages: one("SELECT COUNT(*) AS n FROM events WHERE erased=0 AND json_extract(data,'$.role') IN ('user','assistant')"),
-          indexed: one("SELECT COUNT(*) AS n FROM passage WHERE owner=?", this.owner), rounds: one("SELECT COUNT(DISTINCT round) AS n FROM passage WHERE owner=?", this.owner),
-          bytes: one("SELECT SUM(LENGTH(data)) AS n FROM passage WHERE owner=?", this.owner),
-          // Looked at back to the first message, and up to the newest: then indexing is done, and what is not indexed was left out on purpose
-          // (private, a secret, what tools returned) or refused by the embedder (passedOver, still to try: retrying).
-          done: !!mark && mark.low === 0 && mark.high >= top, passedOver: mark?.passedOver ?? 0, retrying: (mark?.again ?? []).length };
+        const mark = this.log.state(`record-index:${this.owner}`, null), top = one("SELECT MAX(rowid) AS n FROM events") ?? 0, model = this.embed?.model ?? "default";
+        const SAID = "erased=0 AND json_extract(data,'$.role') IN ('user','assistant')";
+        const idAt = rowid => { try { return (rowid > 0 && db.prepare("SELECT id FROM events WHERE rowid=?").get(rowid)?.id) || null; } catch { return null; } };
+        // The place the index has reached holds only while it is for this embedder and its two ends are still the records that stood there
+        // (records nobody reads are dropped and their numbers given to new ones): the next idle work then finds the ends again. Until it has,
+        // nothing is said to be done.
+        const holds = !!mark && mark.model === model && mark.high <= top && (mark.high === 0 || idAt(mark.high) === (mark.highId ?? null)) && (mark.lowId == null || idAt(mark.low) === mark.lowId);
+        const ahead = holds ? one(`SELECT COUNT(*) AS n FROM events WHERE rowid>? AND ${SAID}`, mark.high) : null;
+        const record = { messages: one(`SELECT COUNT(*) AS n FROM events WHERE ${SAID}`),
+          indexed: one("SELECT COUNT(*) AS n FROM passage WHERE owner=? AND model=?", this.owner, model), rounds: one("SELECT COUNT(DISTINCT round) AS n FROM passage WHERE owner=? AND model=?", this.owner, model),
+          bytes: one("SELECT SUM(LENGTH(data)) AS n FROM passage WHERE owner=? AND model=?", this.owner, model),
+          // Made by another embedder: not searched, and dropped when the index starts again.
+          otherModel: one("SELECT COUNT(*) AS n FROM passage WHERE owner=? AND model<>?", this.owner, model),
+          // Done: looked at back to the first message and up to the newest, and nothing waiting to be tried again. What is then not indexed was
+          // left out on purpose (private, a secret, what tools returned) or refused by the embedder (passedOver).
+          notLookedAt: ahead, lookedBack: holds && mark.low === 0, done: holds && mark.low === 0 && ahead === 0 && !(mark.again ?? []).length,
+          passedOver: mark?.passedOver ?? 0, retrying: (mark?.again ?? []).length };
         const live = this.items(), asks = live.filter(i => this.isStanding(i));
         const standing = { asks: asks.length, keptToAProject: asks.filter(i => this.confinedTo(i)).length, inFrontAnywhere: this.standingAsks({ here: null }).length,
           commitments: (this.core?.()?.commitments ?? []).length };
@@ -501,11 +555,11 @@ export const archive = {
           m.candidates++; m.origin[c.origin ?? "unknown"] = (m.origin[c.origin ?? "unknown"] ?? 0) + 1;
           if (c.due) m.due++; if (c.entity) m.entity++; m[script(c.cue) ? "cueWithKanaOrKanji" : "cueWithout"]++;
         }
-        // Model calls before a reply, by how each message was read: "later" makes none (a judge decides, the scene is read afterwards), "one" one,
-        // "two" two; asked twice adds one. The last ten messages, and the last thirty days.
+        // Model calls made before the replies to a message, as each reading counted them (the judge, which is not a model of this kind, is not
+        // counted). A reading from before rc.4 did not count them. The last ten messages, and the last thirty days.
         const byMessage = new Map();
-        for (const t of scenes_) { const m = byMessage.get(t.request) ?? { at: t.at, reading: t.reading ?? (t.error ? "failed" : "none"), twice: false }; m.twice ||= !!t.askedTwice; m.at = Math.max(m.at, t.at); byMessage.set(t.request, m); }
-        const shape = list => list.reduce((n, m) => { const k = m.reading + (m.twice ? ", asked twice" : ""); n[k] = (n[k] ?? 0) + 1; return n; }, {});
+        for (const t of scenes_) { const m = byMessage.get(t.request) ?? { at: t.at, calls: 0, counted: true }; if (Number.isFinite(t.calls)) m.calls += t.calls; else m.counted = false; m.at = Math.max(m.at, t.at); byMessage.set(t.request, m); }
+        const shape = list => list.reduce((n, m) => { const k = m.counted ? (m.calls === 1 ? "1 call" : `${m.calls} calls`) : "not counted"; n[k] = (n[k] ?? 0) + 1; return n; }, {});
         const all = [...byMessage.values()].sort((a, b) => b.at - a.at);
         return { record, standing, certainty: tally(items.map(i => i.certainty ?? "unknown")), scenes, candidates,
           readings: { last10: shape(all.slice(0, 10)), last30days: shape(all.filter(m => m.at >= now - 30 * 86400000)) } };
@@ -538,31 +592,42 @@ export const archive = {
       "## Before the reply", "",
       `- ${p.readings} readings for ${p.messages} messages (most for one message: ${p.most}; messages read more than once: ${p.repeated})`,
       `- conversations not remembered (nothing read; set aside by the user, or a session one agent opened for another, which is never read as the user's words): ${p.notRemembered} message(s)`,
-      `- failed: ${p.failed}; had candidates: ${p.withCandidates}; delivered something: ${p.delivered}`,
+      ...(data.notebook ? [`- failed: ${p.failed}; gave the reply something: ${p.gaveSomething} (a round of the record: ${p.fromRecord}); pages are put in front by closeness with no model call`] : [      `- failed: ${p.failed}; had candidates: ${p.withCandidates}; gave the reply something: ${p.gaveSomething} (a memory: ${p.delivered}; a round of the record: ${p.fromRecord})`,
       `- candidates but no decision at all: ${p.unanswered}; asked twice: ${p.askedTwice}; left some candidate unanswered: ${p.undecided}`,
       `- scene taken from the message because the model failed: ${p.sceneFromMessage}; admitted by the judge: ${p.byJudge}`,
-      p.shadow ? `- judge beside the model: agreed on ${p.shadow.agree} of ${p.shadow.compared} decisions (${Math.round(p.shadow.rate * 100)}%)` : "- judge beside the model: no comparison recorded",
+      p.shadow ? `- judge beside the model: agreed on ${p.shadow.agree} of ${p.shadow.compared} decisions (${Math.round(p.shadow.rate * 100)}%)` : "- judge beside the model: no comparison recorded"]),
       "", "## The record and standing asks (counts only)", "",
-      `- record: ${data.recall.record.indexed ?? 0} of ${data.recall.record.messages ?? 0} messages said by you or the assistant are indexed, in ${data.recall.record.rounds ?? 0} rounds (${data.recall.record.bytes ?? 0} bytes of vectors); ${data.recall.record.done ? "indexing is done" : "indexing is not done yet"}; passed over: ${data.recall.record.passedOver}; to be tried again: ${data.recall.record.retrying}`,
+      `- record: ${data.recall.record.indexed ?? 0} of ${data.recall.record.messages ?? 0} messages said by you or the assistant are indexed for this embedding model, in ${data.recall.record.rounds ?? 0} rounds (${data.recall.record.bytes ?? 0} bytes of vectors); ${data.recall.record.done ? "indexing is done" : "indexing is not done yet"} (not looked at yet: ${data.recall.record.notLookedAt ?? "unknown until the next idle work finds its place again"}; looked at back to the first message: ${data.recall.record.lookedBack ? "yes" : "no"}; passed over: ${data.recall.record.passedOver}; to be tried again: ${data.recall.record.retrying}; made by another embedding model: ${data.recall.record.otherModel ?? 0})`,
       `- standing asks: ${data.recall.standing.asks} (kept to a project: ${data.recall.standing.keptToAProject}; in front where no project is given: ${data.recall.standing.inFrontAnywhere}); agreements in the charter: ${data.recall.standing.commitments}`,
+      ...(data.notebook ? [] : [
       `- memories by certainty: ${JSON.stringify(data.recall.certainty)}`,
-      `- how messages were read before the reply, last 10: ${JSON.stringify(data.recall.readings.last10)}; last 30 days: ${JSON.stringify(data.recall.readings.last30days)} ("later": no model call before the reply; "one": one; "two": two; asked twice: one more)`,
+      `- model calls before the replies to a message, last 10 messages: ${JSON.stringify(data.recall.readings.last10)}; last 30 days: ${JSON.stringify(data.recall.readings.last30days)} (as each reading counted them; "not counted": read before rc.4)`,
       `- memories in use by the month they were learned, whether the situations they are recalled by have kana or kanji: ${JSON.stringify(data.recall.scenes)}`,
-      `- candidates by the month they were called: ${JSON.stringify(data.recall.candidates)}`,
+      `- candidates by the month they were called: ${JSON.stringify(data.recall.candidates)}`
+      ]),
       "", "## Model calls, last 24 hours", "", row(["purpose", "calls", "failed", "timed out", "cut short", "asked again", "median ms", "slow (95%) ms"]), row(Array(8).fill("---")),
       ...Object.entries(data.health.purposes).map(([name, h]) => row([name, h.calls, h.failed, h.timeouts, h.cut, h.again ?? 0, h.median ?? "", h.slow ?? ""])),
       "", "## Errors recorded with readings", "", "These are from the whole life of the store, not the last day; the date says when each last happened. One that has not happened since an update that fixed it is history.", "", ...(Object.keys(errors).length ? Object.entries(errors).sort((a, b) => b[1] - a[1]).map(([k, n]) => `- ${n} × ${k} (last ${errorsLast[k]})`) : ["- none"]),
       "", "## After the reply", "",
       `- turns not read into memory yet: ${d.reflection.unread}${d.reflection.failing.length ? `; last failure: ${oneLine(d.reflection.failing[0].error, 120)}` : ""}`,
+      ...(data.notebook ? [] : [
       `- deliveries: ${d.outcomes.deliveries} (assessed ${d.outcomes.assessed}, waiting ${d.outcomes.waiting.length})`,
       // The two counts are of different things, and read as a contradiction when put side by side.
       `- outcomes recorded, one for each memory: ${Object.keys(d.outcomes.recorded).length ? JSON.stringify(d.outcomes.recorded) : "none"}. "missed" is a memory that was not passed and should have been, so it belongs to no delivery and these need not add up to the deliveries assessed`,
-      ...d.outcomes.waiting.slice(0, 8).map(w => `  - ${iso(w.at)}: ${w.because}`),
-      `- sleep: last ${d.sleep.last ? iso(d.sleep.last) : "never"}, queued ${Object.keys(d.sleep.queued ?? {}).length ? JSON.stringify(d.sleep.queued) : "none"}, failed jobs ${d.sleep.failed}, episodes ${d.sleep.episodes} (stood out: ${d.sleep.standingOut})`,
+      ...d.outcomes.waiting.slice(0, 8).map(w => `  - ${iso(w.at)}: ${w.because}`)
+      ]),
+      data.notebook ? `- going over the pages while idle: last ${d.sleep.last ? iso(d.sleep.last) : "never"}; pages waiting ${d.sleep.queued?.pages ?? 0}; pages that could not be gone over the last time ${d.sleep.failed}`
+        : `- sleep: last ${d.sleep.last ? iso(d.sleep.last) : "never"}, queued ${Object.keys(d.sleep.queued ?? {}).length ? JSON.stringify(d.sleep.queued) : "none"}, failed jobs ${d.sleep.failed}, episodes ${d.sleep.episodes} (stood out: ${d.sleep.standingOut})`,
       ...d.sleep.idleBecause.map(r => `  - idle: ${r}`),
+      ...(data.notebook ? ["", "## The notebook", "",
+        `- ${data.notebook.pages} pages, ${data.notebook.lines} lines: ${data.notebook.active} hold, ${data.notebook.ended} ended by what was said later, ${data.notebook.passed} past their day; ${data.notebook.asks} standing ask(s), ${data.notebook.due} matter on a day, ${data.notebook.private} private, ${data.notebook.fixed} corrected; ${data.notebook.versions} versions of pages kept`,
+        `- edits the code applied: ${JSON.stringify(data.notebook.edits.applied)}`,
+        `- edits the code refused, by reason: ${Object.keys(data.notebook.edits.refused).length ? JSON.stringify(data.notebook.edits.refused) : "none"}`,
+        `- ${data.events} conversation records`] : [
       "", "## Memory", "", `- ${data.memory.total} items: ${JSON.stringify(data.memory.byKind)}; ${JSON.stringify(data.memory.byStatus)}`, `- ${data.events} conversation records`,
       `- changes to memories: ${JSON.stringify(data.changes)}`,
-      `- did the reply apply what was delivered: ${JSON.stringify(data.applied)}`,
+      `- did the reply apply what was delivered: ${JSON.stringify(data.applied)}`
+      ]),
       "", "## From the host", "",
       `- records by kind: ${JSON.stringify(data.host.kinds)}`,
       `- how turns ended: ${JSON.stringify(data.host.endings)}`,
@@ -592,3 +657,31 @@ export const archive = {
     return { markdown, data: plain(data) };
   },
 };
+
+// --- Pages from an archive -----------------------------------------------------------------------------------------------------------
+/** A page as an archive holds it, without the lines that rest on what was forgotten here and without ends that rest on it. */
+function withoutForgotten(page, forgotten) {
+  if (!forgotten.size) return { ...page, lines: page.lines ?? [] };
+  return { ...page, lines: (page.lines ?? []).filter(l => !(l.sources ?? []).some(id => forgotten.has(id)))
+    .map(l => (l.ended?.sources ?? []).some(id => forgotten.has(id)) ? (({ ended, ...rest }) => rest)(l) : l) };
+}
+/**
+ * One page from two stores: a line is the same line where it rests first on the same message with the same words quoted. What this store has is
+ * kept; a line only the archive has is added with the next number; where the archive ended a line this store still holds, or corrected it further,
+ * the archive's is the later word and is taken. Returns null when nothing changes.
+ */
+function mergePage(local, incoming) {
+  const key = l => `${(l.sources ?? [])[0] ?? ""}\u0000${l.quotes?.[0] ?? l.quote ?? ""}`;
+  const byKey = new Map(local.lines.map(l => [key(l), l]));
+  let lines = [...local.lines], changed = false, n = Math.max(0, ...local.lines.map(l => l.n));
+  for (const theirs of incoming.lines) {
+    const mine = byKey.get(key(theirs));
+    if (!mine) { lines.push({ ...theirs, n: ++n }); changed = true; continue; }
+    let next = mine;
+    if ((theirs.was?.length ?? 0) > (mine.was?.length ?? 0)) next = { ...next, text: theirs.text, was: theirs.was, sources: theirs.sources, quotes: theirs.quotes, ...(theirs.quote ? { quote: theirs.quote } : {}) };
+    if (theirs.ended && !mine.ended) next = { ...next, ended: theirs.ended };
+    if (theirs.until && !mine.until && !mine.ended) next = { ...next, until: theirs.until };
+    if (next !== mine) { lines = lines.map(l => l === mine ? next : l); changed = true; }
+  }
+  return changed ? { ...local, lines } : null;
+}

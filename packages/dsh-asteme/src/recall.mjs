@@ -72,7 +72,7 @@ export function isStale(item, feedback, now) {
 const katakanaWords = text => (String(text ?? "").match(/[\p{Script=Katakana}ー]{2,}/gu) ?? []).filter(word => /\p{Script=Katakana}/u.test(word) && !BOTH.has(word));
 // The words a model writes for the two who are talking are in most memories, and are nobody's matter.
 const BOTH = new Set(["ユーザー", "アシスタント"]);
-const contentWords = text => new Set([...[...terms(text)].filter(matterWord).map(bareWord), ...katakanaWords(text)]);
+export const contentWords = text => new Set([...[...terms(text)].filter(matterWord).map(bareWord), ...katakanaWords(text)]);
 
 const cosine = (a, b) => {
   if (a.length !== b.length) throw Error("Embedding dimensions changed");

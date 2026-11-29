@@ -11,14 +11,17 @@ import { ICON_CIRCLES, ICON_STROKE } from "./icon.mjs";
 // be drawn out from the middle star and back (client/styles.css).
 const LINES = ["M12 11 5 7", "M12 11l6-7", "M12 11l6 8", "M5 7l-2 11"];
 
-export function AstemeComposerSwitch({ label, read, set }) {
+export function AstemeComposerSwitch({ label, session, read, set }) {
   const [state, setState] = useState(null), [busy, setBusy] = useState(false), [lit, setLit] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     read().then(value => { if (alive.current) setState(value); }, () => {});
-    return () => { alive.current = false; };
-  }, [read]);
+    // The same switch stands in the Session panel: what is changed there shows here.
+    const told = e => { if (session && e.detail?.session === session && e.detail.value) setState(value => ({ ...value, ...e.detail.value })); };
+    window.addEventListener("asteme:session", told);
+    return () => { alive.current = false; window.removeEventListener("asteme:session", told); };
+  }, [read, session]);
   // Nothing to show while memory is off altogether or the answer is not in.
   if (!state || !state.enabled) return null;
   const on = state.remembered, fixed = state.projectOff;

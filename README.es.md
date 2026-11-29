@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.es.jpg" alt="Asteme: alguien con quien hablas, y el mismo cada vez. Recuerda por la situación y aprende de cómo salió cada uso." width="100%">
+  <img src="docs/banner.es.jpg" alt="Asteme: alguien con quien hablas, y el mismo cada vez. Lleva su propio cuaderno sobre ti y lo corrige por sí mismo." width="100%">
 </p>
 
 <p align="center">

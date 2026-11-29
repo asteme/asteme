@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.zh.jpg" alt="Asteme：一个你与之交谈的“谁”，每次都是同一个。按情形回想，从每次使用的结果中学习。" width="100%">
+  <img src="docs/banner.zh.jpg" alt="Asteme：一个你与之交谈的“谁”，每次都是同一个。它为你记着自己的笔记，也自己把它改对。" width="100%">
 </p>
 
 <p align="center">

@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { plain, JUDGE } from "../src/core.mjs";
-import { guardedCall, keepReading, noteReading, waitLimit } from "../plugin/calls.mjs";
+import { guardedCall, waitLimit } from "../plugin/calls.mjs";
 import { writeExport, importFrom, backupNow, listBackups, publicConfig } from "../plugin/files.mjs";
 import { jevJudge } from "../src/jev.mjs";
 import { judgeAdmission } from "../src/judge.mjs";
@@ -125,18 +125,6 @@ test("the call policy: a cut-off answer is asked again with more room, and after
   clock += 300001;
   assert.equal(await guardedCall(breaker, opts("asteme-scene", async (_t, ms) => ms)), 30000);
   assert.equal(breaker.until, 0);
-});
-
-test("one reading per message: a reading that passed nothing is kept, a failed one is tried once more and then left", () => {
-  const at = { routeKey: "r", erased: 0, now: 1000 };
-  const empty = noteReading(undefined, { delivered: [] }, at);
-  assert.equal(keepReading(empty, { ...at, now: 999999 }), true, "an empty reading is not made again for the same message");
-  const failed = noteReading(undefined, { error: "timeout", delivered: [] }, at);
-  assert.deepEqual([keepReading(failed, { ...at, now: 5000 }), keepReading(failed, { ...at, now: 30000 })], [true, false], "not sooner than twenty seconds");
-  const twice = noteReading(failed, { error: "timeout", delivered: [] }, { ...at, now: 30000 });
-  assert.equal(keepReading(twice, { ...at, now: 999999 }), true, "two failures are enough for one message");
-  assert.equal(keepReading(empty, { ...at, erased: 1 }), false, "an erasure makes every earlier reading void");
-  assert.equal(keepReading(noteReading(undefined, { delivered: [{}] }, at), at), false, "a reading that delivered is checked by the caller against the memory's revision");
 });
 
 test("the diagnosis says how the model calls went and which turns are still unread", async t => {
@@ -300,12 +288,11 @@ test("the assistant can correct or close a memory when the user asks, on the use
 
 test("settings from the panel are checked against their bounds; exports go where the user chose; a backup carries no key", async t => {
   const { checkSettings, DEFAULTS } = await import("../plugin/tunables.mjs");
-  assert.deepEqual(checkSettings({ prepareTimeoutMs: 8000.4, judgeMode: "judge", judgeUrl: " https://example.com/v1 " }), { prepareTimeoutMs: 8000, judgeMode: "judge", judgeUrl: "https://example.com/v1" });
-  assert.throws(() => checkSettings({ prepareTimeoutMs: 10 }), /between 3000 and 120000/);
-  assert.throws(() => checkSettings({ judgeMode: "other" }), /Invalid/);
-  assert.throws(() => checkSettings({ judgeUrl: "http://example.com" }), /https/);
-  assert.throws(() => checkSettings({ judgeKey: "x" }), /Invalid/, "the key is not an ordinary setting");
-  assert.ok(DEFAULTS.timeoutMs > DEFAULTS.prepareTimeoutMs);
+  assert.deepEqual(checkSettings({ timeoutMs: 80000.4, sleepIntervalMs: 120000 }), { timeoutMs: 80000, sleepIntervalMs: 120000 });
+  assert.throws(() => checkSettings({ timeoutMs: 10 }), /between 10000 and 900000/);
+  // What the quick judge and the reading of outcomes were set by is not set any more, and a key is never an ordinary setting.
+  for (const gone of [{ judgeMode: "judge" }, { judgeUrl: "https://example.com/v1" }, { judgeKey: "x" }, { prepareTimeoutMs: 8000 }, { outcomeDelayMs: 1000 }, { outcomeIntervalMs: 20000 }]) assert.throws(() => checkSettings(gone), /Invalid/);
+  assert.ok(DEFAULTS.timeoutMs > 0);
   const { host, dir } = await filled(t);
   const elsewhere = join(dir, "my copies");
   const out = await writeExport(host, "diary", { locale: "en", to: elsewhere });

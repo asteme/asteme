@@ -13,6 +13,10 @@ $("halt").onclick = async () => {
   }
 };
 $("mic").onclick = () => void startRec();
+// The words go where the cursor is when the page opens on its own. Inside DSH the page is a frame of another origin, where a browser refuses to
+// take focus by itself: there the box is focused when the frame is clicked into or given focus, and not before.
+if (parent === window) $("box").focus({ preventScroll: true });
+else addEventListener("focus", () => { if (document.activeElement === document.body) $("box").focus({ preventScroll: true }); }, { once: true });
 $("recok").onclick = () => void endRec(true);
 $("recno").onclick = () => void endRec(false);
 addEventListener("keydown", (e) => {
@@ -737,7 +741,7 @@ const openLook = () => {
       el("h3", null, say("brainPull")),
       choice(
         ["move", "turn"].map((w) => [w, say("brainPull_" + w)]),
-        look.pull ?? "move",
+        look.pull ?? "turn",
         (way) => send({ pull: way }, false),
         say("brainPull"),
       ),

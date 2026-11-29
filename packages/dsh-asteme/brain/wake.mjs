@@ -11,8 +11,8 @@
 // Awake: every stimulus is attended at once, in order. In a quiet moment
 // (nothing arriving for a short while) what just happened is read into
 // memory, one paced round at a time. With nothing left and nobody around for
-// longer, it falls asleep. Asleep: outcomes and consolidation run in paced
-// rounds until there is none left, and then nothing runs at all until the
+// longer, it falls asleep. Asleep: the notebook's pages that changed are gone
+// over in paced rounds until there is none left, and then nothing runs at all until the
 // next alarm or stimulus. The process holds exactly one timer, and no model
 // is called to find out that nothing happened.
 //

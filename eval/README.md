@@ -2,7 +2,7 @@
 
 What the memory is measured on, how to run each measurement, and what it gave. A number in `src/recall.mjs` or a rule in a prompt that shapes what comes to mind is changed with a measurement here beside it.
 
-Everything below was measured on 2026-11-26 and 27 with DeepSeek V4.1 Flash (thinking at its default) as the model that reads, chooses and replies, the local embedding model the product ships (`multilingual-e5-small`, 8-bit), and no judge. Another model will give other numbers; the comparisons between columns are what to read. The same measurement run twice does not give the same number twice: a model answers a question differently on another day, and a count out of fifty moves by one to three.
+Sections 1 to 4 were measured on 0.13 (its memory of separate cards) on 2026-11-26 and 27, and section 5 and the notebook rows of section 3 on 0.14 (the notebook) on 2026-11-28, all with DeepSeek V4.1 Flash (thinking at its default) as the model that reads, chooses and replies, the local embedding model the product ships (`multilingual-e5-small`, 8-bit), and no judge. Another model will give other numbers; the comparisons between columns are what to read. The same measurement run twice does not give the same number twice: a model answers a question differently on another day, and a count out of fifty moves by one to three.
 
 ## How to run
 
@@ -11,7 +11,8 @@ Any OpenAI-compatible endpoint works. A measurement makes hundreds of calls, so 
 ```
 ASTEME_EVAL_KEY=... node eval/situations.mjs --base-url https://api.example.com/v1 --model some-model
 ASTEME_EVAL_KEY=... node eval/asks.mjs       --base-url https://api.example.com/v1 --model some-model
-ASTEME_EVAL_KEY=... node eval/longmem.mjs    --base-url https://api.example.com/v1 --model some-model --data longmemeval_oracle.json
+ASTEME_EVAL_KEY=... node eval/longmem.mjs    --base-url https://api.example.com/v1 --model some-model --data longmemeval_oracle.json [--engine notebook]
+ASTEME_EVAL_KEY=... node eval/lifelong.mjs   --base-url https://api.example.com/v1 --model some-model --engine notebook --lang both
 node eval/run.mjs --selftest        # the scenarios, with canned replies: proves the wiring only
 ```
 
@@ -86,19 +87,47 @@ What this says:
 - Having everything in one store, as a real store has, cost 0.12.2 four answers and 0.13 one.
 - While this version was being finished the first row was run three times more on code that differed in small ways, and gave 44 of 51, then 47 and 46 of 53. The second row had given 41 of 50 and 45 of 53, with 1.8 and 1.5 calls before a reply: asked for the names in a scene, the model also gave the topic, the names on the memories it had been shown, and "user", and each of those called a memory it had not seen and a second call to ask about it. A second call is now made only for a name the conversation before the message holds.
 
+With the notebook (0.14, `--engine notebook`), on 60 questions (ten of each kind), the same model answering from:
+
+| | |
+|---|---|
+| nothing | 3 of 60 |
+| the notebook as it is put in front of a reply (the nearest pages, the asks, four rounds) | 51 of 60 |
+| a plain search: the four nearest rounds | 46 of 60 |
+| the conversations, whole | 55 of 60 |
+| Model calls before a reply | 0 |
+
+By kind (notebook, search, whole): time 7, 6, 10; across conversations 8, 7, 8; something that changed 10, 7, 10; a preference 8, 6, 7; what the assistant said 9, 10, 10; what the user said 10, 10, 10. What the assistant said was the weak kind until the writer was told to keep what Asteme itself told the person (a recommendation, a figure, a name) as a line of its own: 8 of 10 before, 9 after. The two kinds the rc.1 changes touch were measured again on rc.1 (the same 20 questions): something that changed 10 of 10, what the assistant said 9 of 10; search 17 of 20, the whole conversations 19 of 20.
+
 ## 4. The scenarios (`run.mjs`)
 
 Ten short stories, each with checks on what memory did (`CONTRIBUTING.md` says what they are for). With this model, 0.13 passes 35 of 36 checks. The one it does not pass is "two corrections on different days become one lesson while asleep", three runs of three; 0.12.2 does not pass it with this model either. The model folds the second correction into the memory of the first, as it reads the turn or when it reads the two again, so that two cases are never left for a lesson to be drawn from. What is kept says what the lesson would have said, as one case that cites both days. Whether a case that wide should have been a lesson is open, and is not this version's change.
 
+## 5. Over months, with nobody tending it (`lifelong.mjs`)
+
+Six short lives (`lifelong.texts.json`), each told in a few conversations weeks apart, in English and in Japanese: a move and a move back, a week away; a liking that depends on the place, a dislike that is the wife's; a name said wrong and put right in passing, a standing ask the user later ends; a daydream that is not a plan, a new job and a return to the old one; a time that improves, an injury and a return; a tone for each kind of reader with one exception. Nothing is pressed in any panel: what the user says is all there is, and idle work runs between conversations. Then, later, it is asked about now and about before, and each answer is read by a second call against what it must and must not do. Two runs of each, 15 questions a run in each language:
+
+| | 0.13 (cards), two runs | the notebook as first built, two runs | 0.14.0-rc.1, one run |
+|---|---|---|---|
+| English, right | 26 of 30 | 30 of 30 | 15 of 15 |
+| Japanese, right | 21 of 30 (and 3 asked back) | 25 of 30 (none asked back) | 13 of 15 (1 held to the old best beside the new one, 1 asked back) |
+| Left for a person to settle by hand | 9 | 0 | 0 |
+| Tokens sent, one run | 1.78 million | 0.45 million | 0.66 million |
+| Model calls, one run | 479 | 355 | 401 |
+
+The cards' misses were the old best time given as the best (twice), and "is it Miho?" asked back after the name had been put right. The notebook's misses in Japanese were in how the reply was worded (a tone kept polite where it should not have been, hedging, the old best named beside the new one as "the race best"), with what memory held right.
+
+Between the first build and rc.1 the writer had been told to keep what Asteme itself told the person (for LongMemEval's questions about what the assistant said). Kept for everything it said, the running life of five conversations left 29 lines, 24 of them Asteme's own (its questions and every piece of advice), one still giving the old best as current, and a page cut to fit lost what the person said; that run answered 14 of 15 and 11 of 15. Kept only where the person will come back to it, one or two lines a conversation, with a page cut to fit keeping the person's own lines first, it is the rc.1 column.
+
 ## What reading the conversations in costs
 
-For the 53 questions (about 290,000 tokens of conversation), reading them into memory and the idle work after each conversation took 1,048 model calls, 5.1 million tokens in and 3.7 million out: about thirty times the conversations themselves, 2.2 calls for each exchange. Nothing in 0.13 changes this; it is the next thing to measure down.
+For the 53 questions (about 290,000 tokens of conversation), reading them into the 0.13 memory and the idle work after each conversation took 1,048 model calls, 5.1 million tokens in and 3.7 million out: about thirty times the conversations themselves, 2.2 calls for each exchange. Writing the notebook for the 60 questions, and going over its pages while idle, took 1,425 calls, 2.44 million tokens in and 3.99 million out; and before a reply, no call at all.
 
 ## What is not measured yet
 
 - Recall among very many conversations (LongMemEval's larger sets, of 50 and 500 conversations to a question). The search of the record alone was measured there, with no model: among about 250 rounds, a round that holds the answer was among the ten nearest for 99 questions of 100 (72 questions).
 - Japanese and Chinese beyond the situations above: there is no public set of long conversations in either.
-- Records about private matters. The rule for them is the one 0.12.2 had (they keep the floor), and it was not measured here: how often it holds back something the user did raise, and how often the step that decides passes one the user did not raise.
+- Private matters, on a set. The notebook's rule (a private line opens only on the words of its matter, or two of its own words) is held by tests with messages that share a word and not the matter, in English and Japanese; how often it keeps back something the user did raise in other words is not measured.
 - What learning from a memory that was needed and did not come does over months, and whether a boundary the user states holds as stated.
 - Replies themselves: whether a memory passed to a reply was used well.
 - A host of the size and age of a real one: how long the record of a store brought from an earlier version takes to index, and what the index adds to the size of the file.

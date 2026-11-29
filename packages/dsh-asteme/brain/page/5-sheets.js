@@ -129,18 +129,13 @@ const section = (title, lines) =>
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && sheetBox.classList.contains("on")) below.length ? sheetBack() : closeSheet();
 });
-// How its uses have gone, in one line: where it helped, where it was needed and missing, where it did not belong, whether it turned out wrong,
-// and how often it was offered and left unused. Nothing is said of a kind that has not happened.
-const usesSaid = (u) =>
-  [
-    u.helped && say(u.helped === 1 ? "helpedOnce" : "helpedTimes", { n: u.helped }),
-    u.missed && say(u.missed === 1 ? "missedOnce" : "missedTimes", { n: u.missed }),
-    u.irrelevant && say(u.irrelevant === 1 ? "misplacedOnce" : "misplacedTimes", { n: u.irrelevant }),
-    u.wrong && say("wasWrong"),
-    u.unused && say(u.unused === 1 ? "unusedOnce" : "unusedTimes", { n: u.unused }),
-  ]
-    .filter(Boolean)
-    .join(say("listComma"));
+// A day the notebook wrote ("2026-11-02", or the moment that day began) as the reader says it: the same day wherever they are.
+const dayWord = (d) => {
+  const day = typeof d === "number" ? new Date(d).toISOString().slice(0, 10) : String(d ?? "");
+  const at = new Date(day + "T00:00:00Z");
+  return Number.isNaN(at.getTime()) ? day : at.toLocaleDateString(document.documentElement.lang, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+};
+// One line of the notebook, as the panel shows it: the page it is on, its words and the words it rests on, what ended it, how it changed. The one thing offered is to take it back.
 const openMemory = async (id, over = false) => {
   let m;
   try {
@@ -152,37 +147,64 @@ const openMemory = async (id, over = false) => {
     try {
       await post("/api/change", { id: m.id, revision: m.revision, what });
       await load();
-      what === "forget" || what === "retire" ? (below.length ? sheetBack(true) : closeSheet()) : await openMemory(id);
+      below.length ? sheetBack(true) : closeSheet();
     } catch (e) {
       problem(e.message);
     }
   };
   const acts = el("div", "acts");
-  const live = ["active", "doubtful"].includes(m.status);
+  // Forgetting erases every message the line rests on, and with them every other line that rests on any of those messages: all of them are told, whole, before the person decides.
   const forget = () => {
-    acts.replaceChildren(
-      el("p", "warn", say("brainForgetWarn")),
-      button(say("forgetConfirm"), act("forget")),
-      button(say("cancel"), () => openMemory(id)),
+    const also = m.also ?? [],
+      cancel = button(say("cancel"), () => openMemory(id));
+    // What will be erased is one block above the two buttons (the row of buttons wraps; the question does not).
+    const question = el("div", "full");
+    question.append(
+      el("p", "warn", say(m.sources.length === 1 ? "brainForgetWarnOne" : "brainForgetWarn", { n: m.sources.length })),
+      ...m.sources.map((q) => el("blockquote", "whole", q.text || q.quote)),
     );
+    if (also.length) {
+      const ul = el("ul");
+      for (const o of also) ul.append(el("li", null, o.private ? say("private") : o.text));
+      question.append(el("p", "warn", say(also.length === 1 ? "forgetAlsoOne" : "forgetAlsoMany", { n: also.length })), ul);
+    }
+    // A line those messages ended holds again once they are erased.
+    const back = m.back ?? [];
+    if (back.length) {
+      const ul = el("ul");
+      for (const o of back) ul.append(el("li", null, o.private ? say("private") : o.text));
+      question.append(el("p", "warn", say(back.length === 1 ? "forgetBackOne" : "forgetBackMany", { n: back.length })), ul);
+    }
+    acts.replaceChildren(question, button(say("forgetConfirm"), act("forget")), cancel);
+    // The page was looking at the button that is gone: focus goes to Cancel, the safe choice, and the question is in view.
+    cancel.focus({ preventScroll: true });
+    cancel.scrollIntoView?.({ block: "nearest" });
   };
-  if (live)
-    acts.append(
-      button(say("stillTrue"), act("confirm")),
-      button(say("brainNoLonger"), act("retire")),
-      button(say(m.paused ? "brainResume" : "brainPause"), act(m.paused ? "resume" : "pause")),
-    );
   acts.append(button(say("brainForget"), forget));
+  const live = m.status === "kept";
   sheet(
-    say("kind_" + m.kind) + (m.private ? " · " + say("private") : "") + (m.paused ? " · " + say("paused") : ""),
+    (m.page || say("kind_" + m.kind)) + (m.private ? " · " + say("private") : "") + (live ? "" : " · " + say("brainEnded")),
     [
       el("p", "big", m.text),
-      m.closes ? el("p", "muted", say("brainClosesWhen", { when: m.closes })) : null,
+      el(
+        "p",
+        "muted",
+        live
+          ? say(m.until ? "lineSinceUntil" : "lineSince", { when: dayWord(m.at), until: m.until ? dayWord(m.until) : "" })
+          : say("lineBefore", { from: dayWord(m.at), to: dayWord(m.endedAt ?? m.until) }),
+      ),
+      m.due && live ? el("p", "muted", say("brainMattersOn", { when: dayWord(m.due) })) : null,
       el("h3", null, say(m.grounds === "seen" ? "brainFromSeen" : "brainFromSaid")),
       ...m.sources.map((q) => el("blockquote", null, q.quote)),
-      m.at ? el("p", "muted", say("brainLearnedOn", { time: time(m.at) })) : null,
-      // How its uses have gone, once there is something to say: a use not yet read for how it went is not "not used".
-      ...(m.uses && usesSaid(m.uses) ? [el("h3", null, say("useSoFar")), el("p", "muted", usesSaid(m.uses))] : []),
+      ...(live || !m.ended?.quote
+        ? []
+        : [el("h3", null, say("brainEndedBy")), el("blockquote", null, m.ended.quote), m.ended.why ? el("p", "muted", m.ended.why) : null]),
+      ...(m.was?.length
+        ? [el("h3", null, say("earlierWording")), ...m.was.map((w) => el("p", "muted", say("brainWas", { text: w.text, when: dayWord(w.until) })))]
+        : []),
+      ...(m.history?.length > 1
+        ? [el("h3", null, say("history")), ...m.history.map((h) => el("p", "muted", dayWord(h.at.slice(0, 10)) + " · " + say("work_" + (WORK[h.why] ?? "other"))))]
+        : []),
       acts,
     ],
     "memory:" + m.id,
@@ -196,6 +218,7 @@ const openMemory = async (id, over = false) => {
   kick();
   report();
 };
+const WORK = { "written after a conversation": "after", "put right while idle": "idle", "after an erasure": "erased", "brought in from 0.13": "brought" };
 const openAll = async (q = "") => {
   const input = el("input");
   input.type = "search";
@@ -212,8 +235,8 @@ const openAll = async (q = "") => {
     list.replaceChildren(
       ...(found.length
         ? found.map((m) => {
-            const b = button(m.private ? say("private") : m.text, () => openMemory(m.id, true), "row");
-            b.title = say("kind_" + m.kind);
+            const b = button(m.private ? say("private") : m.text, () => openMemory(m.id, true), m.ended ? "row ended" : "row");
+            b.title = (m.page || say("kind_" + m.kind)) + (m.ended ? " · " + say("brainEnded") : "");
             return b;
           })
         : [el("p", "muted", say("brainNothing"))]),
@@ -235,8 +258,8 @@ const openAll = async (q = "") => {
     }),
     ...(framed
       ? [
-          ["memory", "brainGoList"],
-          ["review", "brainGoReview"],
+          ["notebook", "brainGoList"],
+          ["reply", "brainGoReply"],
           ["activity", "brainGoActivity"],
           ["charter", "brainGoCharter"],
           ["settings", "brainGoKeep"],
@@ -521,7 +544,6 @@ const openSelf = async () => {
         say("brainPromises"),
         me.promises.map((v) => (typeof v === "string" ? v : (v.text ?? ""))),
       ),
-      ...section(say("brainHabits"), me.habits),
       // What it is for and what it holds to are read here and changed in the charter: one press, where there is a panel to go to.
       ...(framed ? [placeRow(say("brainGoCharter"), say("brainGo_charter"), () => go("charter"))] : []),
       again,
@@ -711,46 +733,7 @@ const openActivity = async () => {
         ]
       : []),
     a.unread ? el("p", "muted", say("brainUnread", { n: a.unread })) : null,
-    ...a.idle.map((i) => el("p", "muted", say("idle_" + i.code))),
   ]);
-};
-// What it would like settled is asked here, one thing at a time, where an answer takes one press.
-let asked = "";
-const review = (r) => {
-  const key = r ? JSON.stringify(r) : "";
-  if (key === asked) return;
-  asked = key;
-  thread.querySelector(".review")?.remove();
-  if (!r) return;
-  const card = el("div", "ask review"),
-    done = async (path, body) => {
-      try {
-        await post(path, body);
-        card.remove();
-        asked = "";
-        await load();
-      } catch (e) {
-        problem(e.message);
-      }
-    };
-  if (r.kind === "check") {
-    card.append(el("div", "muted", say("brainReviewAsk")), el("p", null, r.item.text));
-    const b = el("div", "buttons");
-    b.append(
-      button(say("stillTrue"), () => done("/api/change", { id: r.item.id, revision: r.item.revision, what: "confirm" }), ""),
-      button(say("brainNoLonger"), () => done("/api/change", { id: r.item.id, revision: r.item.revision, what: "retire" })),
-    );
-    card.append(b);
-  } else {
-    card.append(el("div", "muted", say("brainDisputeAsk")));
-    for (const side of [r.a, r.b]) {
-      card.append(el("p", null, side.text));
-      const b = el("div", "buttons");
-      b.append(button(say("keepThis"), () => done("/api/settle", { a: r.a.id, b: r.b.id, keep: side.id })));
-      card.append(b);
-    }
-  }
-  thread.append(card);
 };
 const problem = (text) => {
   thread.append(el("div", "problem", text));
@@ -888,7 +871,7 @@ const load = async () => {
   const changed = faces.it !== (s.face ?? null) || faces.you !== (s.yourFace ?? null);
   faces = { it: s.face ?? null, you: s.yourFace ?? null };
   if (changed || !loaded) refaces();
-  $("count").textContent = say("tabMemory") + (s.memories ? " " + s.memories : "");
+  $("count").textContent = say("tabNotebook") + (s.memories ? " " + s.memories : "");
   // What it has said it will come back to is not kept above the box. The words it said it with carry the line; here, by its state, is only when the next one is, and a press shows them all, where each can be taken back.
   const soonest = s.intentions[0],
     soon = $("soon");
@@ -924,7 +907,6 @@ const load = async () => {
   s.asks.forEach(ask);
   pageAt = s.page ?? 0;
   turnPage();
-  review(thinking ? null : (s.review?.[0] ?? null));
   const first = !loaded;
   setSky(s.sky);
   if (first) shown("page");

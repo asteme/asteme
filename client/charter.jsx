@@ -2,6 +2,8 @@
 // change. It is kept apart from Memory on purpose: one tab is what you told it
 // to be, the other is what it worked out.
 import React, { useEffect, useRef, useState } from "react";
+import { formatDay } from "./format.mjs";
+import { say, standingAsksLead } from "./words.mjs";
 import { Button, Chip, Disclosure, Field, Notice, Section, TextArea, TextInput } from "./ui.jsx";
 
 const lines = text => text.split("\n").map(line => line.trim()).filter(Boolean);
@@ -76,12 +78,33 @@ function CharterForm({ snapshot: s, ctx, onDirty }) {
   );
 }
 
+/** What was asked to be held to, read only. A standing ask is made in conversation and ended there: saying so is the only way, and Asteme never ends one by itself. */
+function StandingAsks({ snapshot: s, ctx }) {
+  const { t } = ctx, asks = s.memory.asks ?? [];
+  return (
+    <Section title={t("standingAsks")} count={asks.length} lead={standingAsksLead(t, asks)}>
+      {!asks.length ? <p className="ast-empty">{t("noStandingAsks")}</p> : (
+        <ul className="ast-plain-list ast-asks">
+          {asks.map(a => (
+            <li key={a.id}>
+              <p>{a.ask}</p>
+              <p className="ast-soft">{a.when ? say(t, "askWhen", { when: a.when }) + " · " : ""}{say(t, "askSince", { when: formatDay(a.since) ?? a.since })}{a.inFront ? "" : <> · <Chip>{t("notInFront")}</Chip></>}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="ast-hint">{t("standingAsksEnd")}</p>
+    </Section>
+  );
+}
+
 export function CharterTab({ snapshot: s, ctx, onDirty }) {
   const { t } = ctx;
   return (
     <>
       {/* Remounts when the saved profile changes, which resets the draft to it. */}
       <CharterForm key={JSON.stringify(s.profile)} snapshot={s} ctx={ctx} onDirty={onDirty} />
+      <StandingAsks snapshot={s} ctx={ctx} />
       <Disclosure label={t("sentEveryTime")}>
         <p className="ast-hint">{t("sentEveryTimeHint")}</p>
         <pre className="ast-pre" tabIndex={0}>{s.prompt}</pre>

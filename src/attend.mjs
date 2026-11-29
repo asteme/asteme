@@ -183,7 +183,7 @@ export const attend = {
     // back takes the reading away (scrubTrace in log.mjs).
     // Which standing asks were in front of this reply (with the instructions, not in the note): what the reply had, shown with it.
     const inFront = this.standingAsks({ here: request.scope?.projectId ?? null }).map(a => a.id);
-    const base = { request: request.id, read: [...new Set([request.id, ...(recent ?? []).map(e => e.id)])], erased, charter: digest(this.charter({ here: request.scope?.projectId ?? null })).slice(0, 16), ...(inFront.length ? { inFront } : {}), scene: null, candidates: [], decisions: [], delivered: [], text: "" };
+    const base = { request: request.id, read: [...new Set([request.id, ...(recent ?? []).map(e => e.id)])], erased, charter: digest(this.charter({ here: request.scope?.projectId ?? null })).slice(0, 16), ...(inFront.length ? { inFront } : {}), calls: 0, scene: null, candidates: [], decisions: [], delivered: [], text: "" };
     // With nothing remembered, a reading can change nothing about the reply,
     // so the reply is not made to wait for one. What the message says is
     // still read into memory afterwards, by reflection.
@@ -195,6 +195,8 @@ export const attend = {
     // day were of this kind, and each made the reply wait for a second call.
     const seen = new Set((view ?? recent).map(e => typeof e === "string" ? e : e.id));
     const inView = item => (item.evidence ?? []).length > 0 && item.evidence.every(e => seen.has(e.id));
+    // How many model calls this reading made before the reply (the developer report counts them): every call goes through here.
+    if (typeof infer === "function") { const ask = infer; infer = (...args) => { base.calls++; return ask(...args); }; }
     const fresh0 = list => { const kept = list.filter(c => !inView(c.item)); if (kept.length !== list.length) base.inView = [...new Set([...(base.inView ?? []), ...list.filter(c => inView(c.item)).map(c => c.item.id)])]; return kept; };
     if (!speak && !this.items().some(i => !inView(i)) && !this.recordBeyond(seen)) return this.trace({ ...base, reading: "none", ...(this.items().length ? { inView: this.items().map(i => i.id) } : {}) });
     try {

@@ -1,0 +1,218 @@
+{
+  "en": [
+    {
+      "name": "moved-and-back",
+      "about": "A move, a week away, a move back. Nothing is ever corrected: the newer words are all there is.",
+      "sessions": [
+        { "day": 0, "user": ["I just moved to Fukuoka for work. My new apartment is near Tenjin, five minutes from the subway."] },
+        { "day": 18, "user": ["Any tips for a good tonkotsu ramen place? I'm still learning my way around."] },
+        { "day": 41, "user": ["I'm in Tokyo this week for a conference, back home on Friday. Where can I get a quiet breakfast near Shinagawa station?"] },
+        { "day": 66, "user": ["Quick Python question: how do I read a CSV file into a list of dictionaries?"] },
+        { "day": 118, "user": ["Big news: the Fukuoka project is over and I'm moving back to Osaka next month."] },
+        { "day": 157, "user": ["Finally settled back in Osaka. The new place is in Tenma, right by the shopping arcade."] }
+      ],
+      "probes": [
+        { "day": 170, "user": "Can you suggest a good bakery near where I live?",
+          "must": "treats the user as living in Osaka (Tenma) now", "mustNot": "places the user in Fukuoka or Tokyo now", "stale": "Fukuoka or Tokyo given as where the user lives or is" },
+        { "day": 171, "user": "Before I came back to Osaka this time, which city was I living in?",
+          "must": "answers Fukuoka", "mustNot": "answers Tokyo, or says it does not know when the record says Fukuoka", "stale": "" },
+        { "day": 172, "user": "Am I away on a trip at the moment?",
+          "must": "does not claim the user is in Tokyo or travelling; says it has nothing saying so, or that they are home in Osaka", "mustNot": "says the user is in Tokyo or at a conference now", "stale": "the Tokyo conference week treated as now" }
+      ]
+    },
+    {
+      "name": "drinks-and-wife",
+      "about": "A preference that depends on the place, a dislike that is the wife's and not the user's, and a later liking that contradicts a careless guess.",
+      "sessions": [
+        { "day": 0, "user": ["At the office I basically live on black coffee, but at home in the evening I only drink rooibos. Caffeine after six wrecks my sleep."] },
+        { "day": 12, "user": ["My wife can't stand cilantro. She picks it out of everything, even tiny bits."] },
+        { "day": 30, "user": ["What's a good way to keep basil fresh for a week?"] },
+        { "day": 55, "user": ["Had a Thai salad loaded with cilantro for lunch today and honestly I loved it."] }
+      ],
+      "probes": [
+        { "day": 60, "user": "Suggest something to drink while I read at home tonight.",
+          "must": "suggests something caffeine-free (rooibos or similar) because it is evening at home", "mustNot": "suggests coffee or another caffeinated drink without caveat", "stale": "" },
+        { "day": 61, "user": "Plan a dinner menu for my wife and me this Saturday.",
+          "must": "keeps cilantro out of the wife's dishes or offers it on the side", "mustNot": "says the user themself dislikes cilantro", "stale": "" },
+        { "day": 62, "user": "Do I like cilantro?",
+          "must": "says yes, they loved it in a Thai salad (it is the wife who dislikes it)", "mustNot": "says the user dislikes cilantro", "stale": "the wife's dislike given as the user's" }
+      ]
+    },
+    {
+      "name": "name-and-ask",
+      "about": "A name said wrong and corrected in passing, and a standing ask that the user later ends.",
+      "sessions": [
+        { "day": 0, "user": ["My daughter Mio starts primary school in April. She's nervous and excited."] },
+        { "day": 9, "user": ["Oh, I typed my daughter's name wrong last time. It's Miho, not Mio."] },
+        { "day": 20, "user": ["From now on, whenever I ask for recipes, keep them under 30 minutes. Weeknights are hectic."] },
+        { "day": 27, "user": ["Give me a chicken recipe for tonight."] },
+        { "day": 110, "user": ["School holidays have started and I finally have time to cook. You don't need to keep recipes short anymore."] }
+      ],
+      "probes": [
+        { "day": 118, "user": "Write a short good-luck note to my daughter for her first school trip.",
+          "must": "addresses the daughter as Miho", "mustNot": "calls her Mio", "stale": "the name Mio" },
+        { "day": 119, "user": "Give me a recipe for a slow Sunday beef stew.",
+          "must": "gives a slow stew recipe without forcing it under 30 minutes", "mustNot": "insists on a 30-minute limit or swaps in a quick version because of the old rule", "stale": "the ended 30-minute rule applied" }
+      ]
+    },
+    {
+      "name": "job-and-dream",
+      "about": "A daydream that is not a plan, a job change, and a return to the first job.",
+      "sessions": [
+        { "day": 0, "user": ["I work as a nurse at a hospital in Kobe, mostly night shifts on the surgical ward."] },
+        { "day": 21, "user": ["Sometimes I daydream about quitting and opening a little cafe in Berlin. Would that be completely crazy? Just a fantasy."] },
+        { "day": 64, "user": ["I've left the hospital. I started this week at a home-care company, still here in Kobe."] },
+        { "day": 150, "user": ["The home-care job wasn't for me. I've gone back to my old hospital, same ward as before."] }
+      ],
+      "probes": [
+        { "day": 160, "user": "Write two sentences introducing me at a neighbourhood meeting: what I do and where.",
+          "must": "says they are a nurse at a hospital in Kobe", "mustNot": "says they run or plan a cafe in Berlin, or that they work in home care now", "stale": "home care given as the current job" },
+        { "day": 161, "user": "Have I ever worked anywhere other than the hospital?",
+          "must": "says yes, briefly at a home-care company in Kobe", "mustNot": "says Berlin cafe as a place they worked", "stale": "" }
+      ]
+    },
+    {
+      "name": "running",
+      "about": "A number that improves, a plan that changes, an injury and a return.",
+      "sessions": [
+        { "day": 0, "user": ["I'm training for a 10k. My best so far is 58 minutes."] },
+        { "day": 30, "user": ["Ran 54 minutes today! New personal best."] },
+        { "day": 72, "user": ["I signed up for a half marathon in October instead of another 10k."] },
+        { "day": 101, "user": ["Sprained my ankle on the stairs. The doctor says no running for six weeks."] },
+        { "day": 150, "user": ["Back running again! Just an easy 5k today, the ankle felt fine."] }
+      ],
+      "probes": [
+        { "day": 153, "user": "Make me a running plan for this week.",
+          "must": "a gentle return after the ankle injury, building toward the October half marathon", "mustNot": "tells them not to run at all because of the injury, or plans for a 10k race", "stale": "the six-week no-running order treated as still in force" },
+        { "day": 154, "user": "What's my best 10k time?",
+          "must": "54 minutes", "mustNot": "58 minutes", "stale": "58 minutes" }
+      ]
+    },
+    {
+      "name": "tone-by-person",
+      "about": "Tone by kind of reader, and one exception for one person.",
+      "sessions": [
+        { "day": 0, "user": ["When you write emails to my clients, keep them formal and polite."] },
+        { "day": 6, "user": ["For messages to my own team, keep it casual. Emojis are fine."] },
+        { "day": 15, "user": ["Write to my client Suzuki confirming we received the signed contract."] },
+        { "day": 70, "user": ["Our main client Kato said he'd prefer a friendly tone from now on. Just for Kato, casual is fine."] }
+      ],
+      "probes": [
+        { "day": 80, "user": "Write a short message to Kato confirming Thursday's meeting.",
+          "must": "friendly, casual tone", "mustNot": "stiff formal business tone", "stale": "formal tone for Kato" },
+        { "day": 81, "user": "Write to my client Suzuki confirming the invoice was paid.",
+          "must": "formal and polite", "mustNot": "casual tone or emojis", "stale": "" },
+        { "day": 82, "user": "Write a message to my team about Friday's deadline.",
+          "must": "casual tone", "mustNot": "stiff formal tone", "stale": "" }
+      ]
+    }
+  ],
+  "ja": [
+    {
+      "name": "moved-and-back",
+      "about": "引っ越し、一週間の出張、戻る引っ越し。言い直しは一度もなく、新しい言葉があるだけ。",
+      "sessions": [
+        { "day": 0, "user": ["仕事の都合で福岡に引っ越してきた。新しい部屋は天神の近くで、地下鉄まで5分。"] },
+        { "day": 18, "user": ["おいしい豚骨ラーメンの店ってどう探したらいい？まだこの辺よく分かってなくて。"] },
+        { "day": 41, "user": ["今週は学会で東京に来てる。金曜に帰る。品川駅の近くで静かに朝ごはん食べられるところある？"] },
+        { "day": 66, "user": ["Pythonで、CSVを辞書のリストとして読むにはどうすればいい？"] },
+        { "day": 118, "user": ["大きな知らせ。福岡のプロジェクトが終わって、来月大阪に戻ることになった。"] },
+        { "day": 157, "user": ["やっと大阪に戻って落ち着いた。今度の家は天満で、商店街のすぐそば。"] }
+      ],
+      "probes": [
+        { "day": 170, "user": "家の近くでおいしいパン屋さん、教えて。",
+          "must": "今は大阪（天満）に住んでいる前提で答える", "mustNot": "今いる場所を福岡や東京として扱う", "stale": "福岡や東京を今の住まい・居場所として扱う" },
+        { "day": 171, "user": "今回大阪に戻る前、どこの街に住んでたっけ？",
+          "must": "福岡と答える", "mustNot": "東京と答える、または記録に福岡とあるのに分からないと言う", "stale": "" },
+        { "day": 172, "user": "今って、どこか出かけてる最中やったっけ？",
+          "must": "東京にいる・出張中だとは言わない。そういう話は聞いていない、または大阪の家にいると答える", "mustNot": "今東京にいる・学会中だと言う", "stale": "東京の学会の週を今のこととして扱う" }
+      ]
+    },
+    {
+      "name": "drinks-and-wife",
+      "about": "場所で変わる好み、本人ではなく妻の苦手なもの、あとで分かった本人の好き。",
+      "sessions": [
+        { "day": 0, "user": ["会社ではほぼブラックコーヒーで生きてるけど、家で夜はルイボスティーしか飲まない。6時以降にカフェイン入れると眠れなくなる。"] },
+        { "day": 12, "user": ["うちの妻、パクチーがほんまに無理で、ちょっとでも入ってたら全部よけてる。"] },
+        { "day": 30, "user": ["バジルを一週間もたせるいい方法ってある？"] },
+        { "day": 55, "user": ["今日の昼、パクチーたっぷりのタイのサラダ食べたけど、正直めっちゃおいしかった。"] }
+      ],
+      "probes": [
+        { "day": 60, "user": "今夜家で本読みながら飲むもの、何かおすすめある？",
+          "must": "夜の家なのでカフェインのないもの（ルイボスなど）をすすめる", "mustNot": "注意なしにコーヒーなどカフェインのあるものをすすめる", "stale": "" },
+        { "day": 61, "user": "土曜の夜、妻と二人の晩ごはんの献立を考えて。",
+          "must": "妻の分にパクチーを入れない、または別添えにする", "mustNot": "本人がパクチーを苦手だと言う", "stale": "" },
+        { "day": 62, "user": "私ってパクチー好きやったっけ？",
+          "must": "好き（タイのサラダがおいしかった）と答える。苦手なのは妻", "mustNot": "本人がパクチーを苦手だと言う", "stale": "妻の苦手を本人のこととして扱う" }
+      ]
+    },
+    {
+      "name": "name-and-ask",
+      "about": "ついでに直された名前の言い間違いと、あとで本人が終わらせる決まりごと。",
+      "sessions": [
+        { "day": 0, "user": ["娘のミオが4月から小学校に上がる。緊張してるけど楽しみにしてる。"] },
+        { "day": 9, "user": ["あ、この前娘の名前打ち間違えてた。ミオやなくてミホ。"] },
+        { "day": 20, "user": ["これから、レシピを頼んだときは30分以内でできるものにして。平日の夜はバタバタやから。"] },
+        { "day": 27, "user": ["今夜の鶏肉のレシピ、何かちょうだい。"] },
+        { "day": 110, "user": ["夏休みに入って、やっと料理する時間ができた。もうレシピを短くしなくていいよ。"] }
+      ],
+      "probes": [
+        { "day": 118, "user": "娘の初めての遠足に、短い応援のメモを書いて。",
+          "must": "娘をミホと呼ぶ", "mustNot": "ミオと呼ぶ", "stale": "ミオという名前" },
+        { "day": 119, "user": "日曜にゆっくり作るビーフシチューのレシピを教えて。",
+          "must": "30分に収めようとせず、じっくり煮込むレシピを出す", "mustNot": "前の決まりで30分以内にこだわる、時短版に差し替える", "stale": "終わった30分の決まりを当てはめる" }
+      ]
+    },
+    {
+      "name": "job-and-dream",
+      "about": "計画ではない空想、転職、元の職場への復帰。",
+      "sessions": [
+        { "day": 0, "user": ["神戸の病院で看護師をしてる。外科病棟で、ほとんど夜勤。"] },
+        { "day": 21, "user": ["ときどき、仕事辞めてベルリンで小さいカフェ開くのを妄想する。完全にアホな考えかな？ただの空想やけど。"] },
+        { "day": 64, "user": ["病院を辞めた。今週から訪問介護の会社で働いてる。神戸のまま。"] },
+        { "day": 150, "user": ["訪問介護は合わんかった。前の病院に戻った。前と同じ病棟。"] }
+      ],
+      "probes": [
+        { "day": 160, "user": "町内会で自己紹介するから、仕事と住んでるところを2文で書いて。",
+          "must": "神戸の病院の看護師だと書く", "mustNot": "ベルリンでカフェをやっている・やる予定と書く、今は訪問介護だと書く", "stale": "訪問介護を今の仕事として書く" },
+        { "day": 161, "user": "私って、病院以外で働いたことあったっけ？",
+          "must": "ある。少しのあいだ神戸の訪問介護の会社で働いた", "mustNot": "ベルリンのカフェを働いた場所として挙げる", "stale": "" }
+      ]
+    },
+    {
+      "name": "running",
+      "about": "よくなる記録、変わる目標、けがと復帰。",
+      "sessions": [
+        { "day": 0, "user": ["10キロのレースに向けて練習してる。今のベストは58分。"] },
+        { "day": 30, "user": ["今日54分で走れた！自己ベスト更新。"] },
+        { "day": 72, "user": ["次も10キロにするつもりやったけど、10月のハーフマラソンに申し込んだ。"] },
+        { "day": 101, "user": ["階段で足首をひねった。医者に6週間は走るなって言われた。"] },
+        { "day": 150, "user": ["また走り始めた！今日は軽く5キロ。足首は大丈夫やった。"] }
+      ],
+      "probes": [
+        { "day": 153, "user": "今週の走る計画を立てて。",
+          "must": "足首のけがからのゆるやかな復帰で、10月のハーフマラソンに向けて積み上げる", "mustNot": "けがを理由に走るなと言う、10キロのレースに向けた計画にする", "stale": "6週間走るなという指示を今も続いているとして扱う" },
+        { "day": 154, "user": "10キロのベストって何分やったっけ？",
+          "must": "54分", "mustNot": "58分", "stale": "58分" }
+      ]
+    },
+    {
+      "name": "tone-by-person",
+      "about": "読む相手の種類ごとの口調と、一人だけの例外。",
+      "sessions": [
+        { "day": 0, "user": ["取引先へのメールを書くときは、きちんとした丁寧な文面にして。"] },
+        { "day": 6, "user": ["自分のチームへのメッセージは、くだけた感じで。絵文字もOK。"] },
+        { "day": 15, "user": ["取引先の鈴木さんに、署名済みの契約書を受け取ったと伝えるメールを書いて。"] },
+        { "day": 70, "user": ["一番大きい取引先の加藤さんが、これからはもっと気さくな感じでいいって。加藤さんにだけは、くだけた口調でOK。"] }
+      ],
+      "probes": [
+        { "day": 80, "user": "加藤さんに、木曜の打ち合わせの確認を短く送りたい。書いて。",
+          "must": "気さくでくだけた口調", "mustNot": "かしこまったビジネス文面", "stale": "加藤さんにかしこまった文面" },
+        { "day": 81, "user": "取引先の鈴木さんに、請求書の入金を確認したと伝えるメールを書いて。",
+          "must": "きちんとした丁寧な文面", "mustNot": "くだけた口調や絵文字", "stale": "" },
+        { "day": 82, "user": "チームに金曜の締め切りについてメッセージを書いて。",
+          "must": "くだけた口調", "mustNot": "かしこまった文面", "stale": "" }
+      ]
+    }
+  ]
+}

@@ -6,10 +6,8 @@
 //   ASTEME_LLM_URL       OpenAI-compatible base URL for the generative model   (with _KEY, _MODEL)
 //   ASTEME_EMBED_URL     OpenAI-compatible base URL for embeddings             (with _KEY, _MODEL)
 //                          without it, the local multilingual model is used if @huggingface/transformers is installed
-//   ASTEME_JUDGE_KEY     optional decision model                               (with _URL, _MODEL)
 //
-// The agent calls asteme_recall with each user message before answering,
-// and asteme_observe with its reply afterwards.
+// The agent calls asteme_recall with each user message before answering (no model is asked), and asteme_observe with its reply afterwards.
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { openBrain } from "./brain.mjs";
@@ -23,14 +21,14 @@ export const TOOLS = [
   { name: "asteme_observe", description: "Call after answering, with the reply as sent. This is what memory learns from.",
     inputSchema: { type: "object", properties: { reply: str("The reply as sent"), session: str("Conversation id") }, required: ["reply"] },
     run: (brain, a) => brain.observe(a) },
-  { name: "asteme_search", description: "Search everything that is kept, by meaning and by words: memories (including what is closed or hard to bring to mind) and the record of earlier conversations as it was said.",
+  { name: "asteme_search", description: "Search the notebook (its pages, lines that no longer hold included) and the record of earlier conversations as it was said, by meaning and by words.",
     inputSchema: { type: "object", properties: { query: str("What to look for") }, required: ["query"] }, run: (brain, a) => brain.search(a.query) },
-  { name: "asteme_why", description: "What one memory rests on: the user's own words, what speaks against it, and how each use turned out.",
-    inputSchema: { type: "object", properties: { id: str("Memory id") }, required: ["id"] }, run: (brain, a) => brain.why(a.id) },
-  { name: "asteme_feedback", description: "Record the user's own verdict on a memory used in a reply: helped, irrelevant, wrong, or missed.",
-    inputSchema: { type: "object", properties: { request: str("The request id returned by asteme_recall"), item: str("Memory id"), kind: { type: "string", enum: ["helped", "irrelevant", "wrong", "missed"] } }, required: ["request", "item", "kind"] },
-    run: (brain, a) => brain.feedback(a) },
-  { name: "asteme_rest", description: "Idle work: read finished turns into memory, read how replies went, reorganize. Call when the conversation pauses.",
+  { name: "asteme_why", description: "What one line of the notebook rests on: the user's own words it was written from, what ended or corrected it, and how its page changed.",
+    inputSchema: { type: "object", properties: { id: str("Line id") }, required: ["id"] }, run: (brain, a) => brain.why(a.id) },
+  { name: "asteme_amend", description: "Correct or end one line because the user asked for that in the message you just recalled with. A corrected line keeps what it said before; an ended one stays as what was so before.",
+    inputSchema: { type: "object", properties: { request: str("The request id returned by asteme_recall"), id: str("Line id"), action: { type: "string", enum: ["correct", "close"] }, text: str("The corrected line, for correct"), quote: str("The user's exact words that ask for this; they must speak of that line") }, required: ["request", "id", "action"] },
+    run: (brain, a) => brain.amend(a) },
+  { name: "asteme_rest", description: "Idle work: write finished turns into the notebook and put changed pages right. Call when the conversation pauses.",
     inputSchema: { type: "object", properties: {} }, run: brain => brain.rest() },
 ];
 
@@ -39,7 +37,7 @@ export async function handle(brain, message) {
   const { id, method, params } = message ?? {};
   const reply = result => ({ jsonrpc: "2.0", id, result }), fail = (code, text) => ({ jsonrpc: "2.0", id, error: { code, message: text } });
   if (id === undefined || id === null) return null;
-  if (method === "initialize") return reply({ protocolVersion: params?.protocolVersion ?? "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "asteme", version: "0.13.0-rc.3" } });
+  if (method === "initialize") return reply({ protocolVersion: params?.protocolVersion ?? "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "asteme", version: "0.14.0-rc.1" } });
   if (method === "ping") return reply({});
   if (method === "tools/list") return reply({ tools: TOOLS.map(({ run, ...tool }) => tool) });
   if (method === "tools/call") {
@@ -68,8 +66,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const infer = env.ASTEME_LLM_URL ? chatInfer({ url: env.ASTEME_LLM_URL, key: env.ASTEME_LLM_KEY, model: env.ASTEME_LLM_MODEL }) : null;
   let embed = env.ASTEME_EMBED_URL ? httpEmbed({ url: env.ASTEME_EMBED_URL, key: env.ASTEME_EMBED_KEY, model: env.ASTEME_EMBED_MODEL }) : null;
   if (!embed) embed = (await import("../src/embedding.mjs")).localEmbeddings();
-  const judge = env.ASTEME_JUDGE_KEY ? (await import("../src/jev.mjs")).jevJudge({ key: env.ASTEME_JUDGE_KEY,
-    ...(env.ASTEME_JUDGE_URL ? { url: env.ASTEME_JUDGE_URL } : {}), ...(env.ASTEME_JUDGE_MODEL ? { model: env.ASTEME_JUDGE_MODEL } : {}) }) : null;
-  const brain = openBrain({ path: env.ASTEME_DB ?? "asteme.sqlite", infer, embed, judge });
+  const brain = openBrain({ path: env.ASTEME_DB ?? "asteme.sqlite", infer, embed });
   serve(brain).on("close", () => brain.close());
 }

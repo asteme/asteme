@@ -4,13 +4,12 @@ import { homedir } from "node:os";
 import { join, resolve, basename } from "node:path";
 import { BlockAssembler } from "@deepseek-ai/dsh-llm";
 import { Log, profile, cut, digest } from "../src/log.mjs";
-import { Asteme } from "../src/core.mjs";
+import { Notebook } from "../src/notebook.mjs";
 import { apartEmbeddings } from "../src/embedding.mjs";
 import { readModelJson } from "../src/model-json.mjs";
 import { WorkingSurface } from "./surface.mjs";
-import { jevJudge } from "../src/jev.mjs";
 import { backupNow, forgetCopies } from "./files.mjs";
-import { guardedCall, keepReading, noteReading, startRound } from "./calls.mjs";
+import { guardedCall, startRound } from "./calls.mjs";
 import { record, textOf, redact, toolOutcome } from "./events.mjs";
 export { projectEvent, textOf } from "./events.mjs";
 import { TUNABLES, DEFAULTS } from "./tunables.mjs";
@@ -33,7 +32,9 @@ export class Host {
       join(ctx.get("profileContext")?.dir ?? join(homedir(), ".dsh"), "data", "dsh-asteme", key));
     this.directory = directory;
     this.log = new Log(join(directory, "memory.sqlite"));
-    this.core = new Asteme({ log: this.log, identity: this.identity, embed: input.embed ?? (this.embedder = apartEmbeddings()) });
+    // Since 0.14 memory is a notebook Asteme writes and puts right itself. A store the 0.13 cards were kept in is brought in once, with no model asked.
+    this.core = new Notebook({ log: this.log, identity: this.identity, embed: input.embed ?? (this.embedder = apartEmbeddings()) });
+    try { const lines = this.core.adoptOnOpen(); if (lines) this.core.note("adopt", { lines }); } catch (e) { this.core.note("adopt", { error: cut(e.message, 200) }); }
     this.config = {
       // Defaults, then the host's Config, then what the user saved from the
       // panel. A call made while the reply waits gets less time than one made
@@ -69,37 +70,13 @@ export class Host {
     this.retryAt = 0;
     this.retries = new Map();
     this.breaker = { failures: 0, until: 0, tokens: this.log.state("call-tokens", {}), onLearn: tokens => this.log.save("call-tokens", tokens) };
-    this.readings = new Map();
-    if (!["shadow", "judge", "model"].includes(this.config.judgeMode)) this.config.judgeMode = "judge";
-    this.fetch = input.fetch;
-    this.setupJudge();
+    // The quick judge is gone (nothing is admitted or judged any more): a key a panel once saved for it is not kept.
+    this.log.db.prepare("DELETE FROM state WHERE key='secret:judgeKey'").run();
     profile(this.log, this.identity);
   }
-  /** What the panel may see and change. The judge's key is never part of it. */
+  /** What the panel may see and change. */
   settings() {
     return Object.fromEntries(Object.keys(TUNABLES).filter(k => this.config[k] !== undefined).map(k => [k, this.config[k]]));
-  }
-  // The judge is optional and off without a key. The key is kept apart from
-  // the settings, under a name that exports and backups leave out.
-  judgeKey() { return this.log.state("secret:judgeKey", "") || this.config.judgeKey || ""; }
-  setupJudge() {
-    this.judge = null;
-    const key = this.judgeKey();
-    if (!key) return;
-    const ask = jevJudge({ key, ...(this.config.judgeUrl ? { url: this.config.judgeUrl } : {}),
-      ...(this.config.judgeModel ? { model: this.config.judgeModel } : {}), ...(this.fetch ? { fetch: this.fetch } : {}) });
-    this.judge = async (state, questions) => {
-      const started = Date.now();
-      try {
-        const answers = await ask(state, questions);
-        this.core.note("call", { purpose: "judge", ok: true, ms: Date.now() - started, questions: Object.keys(questions).length });
-        return answers;
-      } catch (e) {
-        this.core.note("call", { purpose: "judge", ok: false, ms: Date.now() - started, error: cut(e.message, 200), ...(e.name === "TimeoutError" ? { timeout: true } : {}) });
-        throw e;
-      }
-    };
-    this.judge.model = ask.model;
   }
   get stage() { return "experienced"; }
   // One line when a session's prompt starts or stops carrying the way of
@@ -244,7 +221,7 @@ export class Host {
     let spent = null;
     return guardedCall(this.breaker, {
       purpose, tokens: maxTokens,
-      timeouts: { waiting: this.config.prepareTimeoutMs, background: this.config.timeoutMs },
+      timeouts: { waiting: this.config.timeoutMs, background: this.config.timeoutMs },
       aborted: () => signal?.aborted || this.abort.signal.aborted,
       // With each call: how hard the model was asked to think and what it
       // spent, so a slow call can be told from a long answer.
@@ -325,108 +302,35 @@ export class Host {
     }
     view.selection = selection ?? view.selection;
     if (view.selection) this.log.save("last-model", view.selection);
-    // Two steps of one turn can ask at the same moment; the second waits for
-    // the first and then finds its reading already made.
-    while (view.inflight) await view.inflight;
-    const end = this.log.cursor(state.scope, state.sessionId);
-    const routeKey = digest(this.selection(agent) ?? null);
-    const prepared = view.prepared;
-    // A message is prepared again for every pre-step and every tool result, so
-    // one request is often prepared several times before it is answered.
-    // Repeating a preparation that already delivered items re-injects the same
-    // note and records a duplicate trace, so keep the trace this message
-    // already produced. The note is rendered from the delivered items, not from
-    // the core text, so a core edit alone does not repeat the reading. Empty
-    // selections are not reused: they inject nothing, and the premise-receipt
-    // path below still decides whether a fresh reading is warranted.
-    if (this.config.enabled && prepared?.delivered.length && prepared.routeKey === routeKey &&
-        prepared.erased === this.log.state("erasure-revision", 0)) {
-      this.core.expire(this.log.now());
-      const current = new Map(this.core.items().map(i => [i.id, i.revision]));
-      // Erased or revised memory no longer matches the kept note: prepare again.
-      if (prepared.delivered.every(i => current.get(i.id) === i.revision)) {
-        signal?.throwIfAborted();
-        prepared.end = end;
-        return this.surface.retire(agent.session, latest.id,
-          [{ name: "asteme:notes", text: prepared.text }], signal);
-      }
-    }
-    if (this.config.enabled && prepared?.routeKey === routeKey && prepared.core === this.core.coreText()) {
-      const added = this.log.events(state.scope, state.sessionId, prepared.end);
-      const results = added.filter(e => e.kind === "tool/result");
-      // A premise receipt records what the assistant already considered. It
-      // does not introduce a new result to interpret in this response.
-      if (results.length && results.every(e => e.metadata.tool?.name === "asteme_note" &&
-          e.metadata.tool.execution === "completed") &&
-          !added.some(e => e.kind === "turn/end" || (e.role === "user" && e.metadata.messageId !== latest.id))) {
-        this.core.expire(this.log.now());
-        const current = new Map(this.core.items().map(i => [i.id, i.revision]));
-        if (prepared.delivered.every(i => current.get(i.id) === i.revision)) {
-          signal?.throwIfAborted();
-          prepared.end = end;
-          return this.surface.retire(agent.session, latest.id,
-            view.text ? [{ name: "asteme:notes", text: view.text }] : [], signal);
-        }
-      }
-    }
-    // One reading per message. A turn asks again before every step and after
-    // every tool result; a reading that passed nothing, or that failed, used to
-    // be made again each time, which multiplied the model calls and the wait
-    // without changing what could be delivered. A failed reading is tried once
-    // more, not sooner than twenty seconds later.
-    const read = view.read;
-    if (this.config.enabled && keepReading(read, { routeKey, erased: this.log.state("erasure-revision", 0) })) {
+    const note = () => view.text ? [{ name: "asteme:notes", text: view.text }] : [];
+    // A message is prepared again for every pre-step and every tool result of its turn. Nothing is asked of a model, so doing so costs little; what it
+    // must not do is put a second, different note in front of the same turn, or record a reading for each step. The note stands while the notebook is
+    // as it was (a line the assistant corrected in this turn changes it) and nothing was erased.
+    const erased = this.log.state("erasure-revision", 0), stamp = this.core.stamp();
+    if (this.config.enabled && view.read?.erased === erased && view.read.stamp === stamp) {
       signal?.throwIfAborted();
-      return this.surface.retire(agent.session, latest.id, view.text ? [{ name: "asteme:notes", text: view.text }] : [], signal);
+      return this.surface.retire(agent.session, latest.id, note(), signal);
     }
-    view.prepared = undefined;
     const events = this.log.events(state.scope, state.sessionId);
     const request = events.findLast(e => e.role === "user" && e.metadata?.messageId === latest.id) ??
       this.log.receive(state.scope, state.sessionId, latest.id, redact(textOf(latest)));
     if (request) view.event = request.id;
-    // The same request can arrive under a new message id in the middle of a
-    // long turn (a refused approval, for one). Its reading is found by the
-    // recorded request, not only by the view.
-    const known = request && this.readings.get(request.id);
-    if (this.config.enabled && known && !view.read && known.routeKey === routeKey && known.erased === this.log.state("erasure-revision", 0) &&
-        (known.delivered || keepReading(known, { routeKey, erased: known.erased }))) {
-      view.read = known; view.request = request.id; view.text = known.text; view.trace = known.trace;
-      signal?.throwIfAborted();
-      return this.surface.retire(agent.session, latest.id, view.text ? [{ name: "asteme:notes", text: view.text }] : [], signal);
-    }
     if (this.config.enabled && request) {
       const recent = events.filter(e => e.content && ["user", "assistant", "tool"].includes(e.role)).slice(-8);
       if (!recent.some(e => e.id === request.id)) recent.push(request);
-      let release;
-      view.inflight = new Promise(resolve => { release = resolve; });
-      let trace;
-      try {
-        // The reply waits for one model call, or for none when the judge decides.
-        // The host's model sees the conversation itself, far more of it than
-        // the few messages a reading is given. How far back it still sees is
-        // not told to plugins; the last 400 records is the estimate used.
-        trace = await this.core.prepare({ request, recent, view: events.slice(-400).map(e => e.id), judge: this.judge, admission: this.config.judgeMode,
-          reading: this.config.reading === "two" ? "two" : this.judge && this.config.judgeMode === "judge" ? "later" : "one",
-          infer: (purpose, prompt, tokens) => this.infer(agent, purpose, prompt, signal, tokens) });
-      } finally { view.inflight = null; release(); }
+      // The pages nearest to what is said, the asks and the nearest rounds of the record: put in front by closeness, with no model call.
+      // The host's model sees the conversation itself, far more of it than the few messages a reading is given; the last 400 records is the estimate used.
+      const trace = await this.core.prepare({ request, recent, view: events.slice(-400).map(e => e.id) }).catch(e => ({ id: null, text: "", error: e.message }));
       signal?.throwIfAborted();
-      view.read = noteReading(read, trace, { routeKey, erased: this.log.state("erasure-revision", 0) });
-      view.request = request.id; view.text = trace.text; view.trace = trace.id;
-      this.readings.set(request.id, { ...view.read, text: trace.text, trace: trace.id });
-      if (this.readings.size > 200) this.readings.delete(this.readings.keys().next().value);
+      view.read = { erased, stamp }; view.request = request.id; view.text = trace.text; view.trace = trace.id;
       if (trace.error) this.warn(new Error(trace.error));
-      else view.prepared = { end, routeKey, core: this.core.coreText(),
-        erased: this.log.state("erasure-revision", 0), text: trace.text,
-        delivered: trace.delivered };
-      this.log.save('shown:' + latest.id, [{ kind: "experience", trace: trace.id, items: trace.delivered.map(i => i.id) }]);
     } else view.text = "";
-    await this.surface.retire(agent.session, latest.id,
-      view.text ? [{ name: "asteme:notes", text: view.text }] : [], signal);
+    await this.surface.retire(agent.session, latest.id, note(), signal);
   }
   // Asked for from the panel: go back over things now instead of at the next
   // interval. The usual limits on work per round still hold.
   tidyNow() {
-    this.log.save("sleep-after", 0); this.log.save("outcome-after", 0);
+    this.log.save("sleep-after", 0);
     if (this.pacing) this.pacing.next = 0;
     this.run(this.drain());
   }
@@ -460,17 +364,9 @@ export class Host {
       try { await this.core.indexRecord(); } catch { /* the embedder is not there now: it is tried again at the next pass */ }
       if (!round.left) return;
       await this.reflectAll(agent, controller.signal, round);
-      // Deferred credit runs before sleep, so what is revised or promoted
-      // there is grounded in outcomes that arrived after the scene. Both wait
-      // for an empty reflection queue; each keeps its own interval off the 5s path.
-      // They no longer wait for an empty reflection queue: on a real host a
-      // few turns kept failing to be read, and outcomes and sleep never ran at
-      // all. They wait only while a turn is still untried.
+      // Going over the pages waits only while a turn is still untried: on a real host a few turns kept failing to be read, and it never ran at all.
       const untried = this.log.pending(this.identity, this.stage).some(t => !this.retries.has(t.key));
-      if (!untried) {
-        await this.outcomes(controller.signal, round);
-        await this.rest(controller.signal, round);
-      }
+      if (!untried) await this.rest(controller.signal, round);
     } catch (e) {
       if (!controller.signal.aborted) {
         this.retryAt = Date.now() + 30000;
@@ -509,43 +405,8 @@ export class Host {
       await new Promise(resolve => setTimeout(resolve, 0));
     }
   }
-  // Deferred credit assignment over later records only.
-  async outcomes(signal, round) {
-    if (!this.config.enabled || (round && !round.left)) return;
-    const now = this.log.now();
-    if (now < (Number(this.log.state("outcome-after", 0)) || 0)) return;
-    // How long after a reply its outcome is read, and how often to look. A
-    // test harness can shorten both; the defaults suit real conversations.
-    const delay = this.config.outcomeDelayMs ?? 60000, every = this.config.outcomeIntervalMs ?? 60000;
-    // Scenes that were not waited for before the reply are read now.
-    const last = this.log.state("last-model");
-    if (last || this.config.learningModel) {
-      const reader = { ctx: this.ctx, session: { id: "asteme-outcome" }, model: { current: () => last } };
-      try { await this.core.sceneLater({ infer: (purpose, prompt, tokens) => this.infer(reader, "asteme-scene-later", prompt, signal, tokens) }); } catch (e) { this.warn(e); }
-    }
-    if (!this.core.outcomeCandidates(now, { delay }).length) {
-      this.log.save("outcome-after", now + 2 * every);
-      return;
-    }
-    const agent = {
-      ctx: this.ctx,
-      session: { id: "asteme-outcome" },
-      model: { current: () => this.log.state("last-model") },
-    };
-    const report = await this.core.outcomes({
-      judge: this.judge, mode: this.config.judgeMode,
-      infer: (purpose, prompt, tokens) => this.infer(agent, purpose, prompt, signal, tokens),
-      now,
-      limit: round ? round.take(1) : 1,
-      delay,
-    });
-    this.log.save("outcome-after", this.log.now() + every);
-    this.log.save("outcome-last", report);
-    if (report.applied.length) this.notice = "outcomeRecorded";
-  }
-  // Sleep: replay, reconciliation, revision, lessons, imagined scenes and
-  // habits. The core decides what is worth doing and checks every result;
-  // this only decides when to ask, with which model, and how much per night.
+  // Going over the pages: the notebook reads each page that changed against what was said since, and puts it right. The core decides what is
+  // worth doing and checks every edit; this only decides when to ask, with which model, and how much per round.
   async rest(signal, round) {
     if (!this.config.enabled || (round && !round.left)) return;
     const now = this.log.now();
@@ -553,8 +414,8 @@ export class Host {
     const last = this.log.state("last-model");
     if (!last && !this.config.learningModel) return;
     const every = this.config.sleepIntervalMs ?? 600000;
-    if (!(await this.core.sleepDue(now))) {
-      // Bounds the planning pass to one per interval instead of every drain.
+    if (!(await this.core.sleepDue())) {
+      // Bounds the look to one per interval instead of every drain.
       this.log.save("sleep-after", now + every);
       return;
     }
@@ -565,24 +426,17 @@ export class Host {
     };
     const report = await this.core.sleep({
       infer: (purpose, prompt, tokens) => this.infer(agent, purpose, prompt, signal, tokens),
-      now,
       budget: round ? round.take(round.left) : 1,
     });
     this.log.save("sleep-at", now);
-    // A night that left work queued comes back sooner than one that finished.
+    // A round that left pages unread comes back sooner than one that finished.
     this.log.save("sleep-after", this.log.now() + (report.left ? every / 5 : every));
-    if (report.habits) {
-      this.log.save("consolidate-at", now);
-      this.log.save("consolidate-last", report.habits);
-    }
-    if (report.habits?.applied.length) this.notice = "consolidated";
-    else if (report.ran.some((r) => r.applied?.length || r.lesson || r.scenes)) this.notice = "slept";
+    if (report.ran.some(r => r.report?.applied.length)) this.notice = "slept";
   }
   /**
-   * Plays the eval scenarios with the model memory is using, each in its own
-   * in-memory store, and keeps the result. It answers, on this machine and for
-   * this model, what the test suite cannot: whether the prompts work with it.
-   * It makes on the order of a hundred model calls and can take many minutes.
+   * Plays short lives against a notebook of its own, in a store of its own in memory, with the model memory is using, and keeps the result. It
+   * answers, on this machine and for this model, what the test suite cannot: whether the prompts work with it (does the notebook stay right over
+   * months when nobody tends it). It makes on the order of two hundred model calls and can take many minutes.
    */
   selfcheck() {
     if (this.checking) return this.checking;
@@ -592,18 +446,20 @@ export class Host {
     const started = Date.now(), status = this.checking = { at: started, done: 0, total: 0 };
     const infer = (_purpose, prompt, tokens) => this.infer(agent, "asteme-check", prompt, this.abort.signal, tokens);
     const chat = async (messages, maxTokens) => {
-      const value = await infer("", `Write the assistant's next reply in this conversation. Return JSON: {"reply":"..."}\nCONVERSATION:${JSON.stringify(messages)}`, maxTokens + 400);
+      const value = await infer("", `Write the next reply in this conversation. Return JSON: {"reply":"..."}\nCONVERSATION:${JSON.stringify(messages)}`, maxTokens + 400);
       return typeof value?.reply === "string" ? value.reply : "";
     };
     (async () => {
       try {
-        const [{ runAll }, { scenarios }] = await Promise.all([import("../eval/harness.mjs"), import("../eval/scenarios.mjs")]);
-        status.total = scenarios.length;
-        const result = await runAll(scenarios, { infer, embed: this.core.embed, chat }, { onScenario: () => { status.done++; }, stopped: () => this.abort.signal.aborted });
+        const { measureLives, LIVES } = await import("../eval/lifelong.mjs");
+        status.total = LIVES.en.length;
+        const { rows } = await measureLives({ infer: (purpose, prompt, tokens) => this.infer(agent, purpose, prompt, this.abort.signal, tokens), chat, embed: this.core.embed },
+          { langs: ["en"], trials: 1, atOnce: 1, engine: "notebook", onRow: () => { status.done++; } });
         const selection = this.selection(agent);
-        this.log.save("selfcheck", { at: started, ms: Date.now() - started, model: `${selection.provider}/${selection.model}`, passed: result.passed, total: result.total,
-          scenarios: result.scenarios.map(s => ({ name: s.name, passed: s.results.filter(r => r.pass).length, total: s.results.length,
-            failed: s.results.filter(r => !r.pass).map(r => r.name), ...(s.error ? { error: cut(s.error, 200) } : {}) })) });
+        this.log.save("selfcheck", { at: started, ms: Date.now() - started, model: `${selection.provider}/${selection.model}`,
+          passed: rows.reduce((n, r) => n + (r.answers ?? []).filter(a => a.verdict === "right").length, 0), total: rows.reduce((n, r) => n + (r.answers ?? []).length, 0),
+          scenarios: rows.map(r => ({ name: r.life, passed: (r.answers ?? []).filter(a => a.verdict === "right").length, total: (r.answers ?? []).length,
+            failed: (r.answers ?? []).filter(a => a.verdict !== "right").map(a => cut(a.asked, 80)), ...(r.fatal ? { error: cut(r.fatal, 200) } : {}) })) });
       } catch (e) { this.log.save("selfcheck", { at: started, ms: Date.now() - started, error: cut(e.message, 300), passed: 0, total: 0, scenarios: [] }); }
       finally { this.checking = null; }
     })();
@@ -701,7 +557,7 @@ export class Host {
     // with the account, otherwise the API key in DSH's credentials. It is
     // asked for at each reading and kept nowhere here. Whether one is there is
     // looked up now and then, so that asking the page's state never waits.
-    const [{ deepseekVoice, speechVoice }, { dshVoiceAuth }] = await Promise.all([import("../brain/voice.mjs"), import("./voice.mjs")]);
+    const [{ deepseekVoice, speechVoice }, { dshVoiceAuth, dshSpeech, firstVoice }] = await Promise.all([import("../brain/voice.mjs"), import("./voice.mjs")]);
     const voiceAuth = dshVoiceAuth(this.ctx, speaking);
     let keyed = false, keyedAt = 0;
     const lookForKey = () => { keyedAt = Date.now(); return voiceAuth("https://api.deepseek.com/v1/tools").then(h => { keyed = !!h; }, () => { keyed = false; }); };
@@ -711,12 +567,16 @@ export class Host {
     //   voice: { url: "http://127.0.0.1:8880/v1", model: "kokoro", voices: ["af_heart"], keyEnv: "" }
     const custom = this.config.voice && typeof this.config.voice.url === "string" ? this.config.voice : null;
     const customKey = async () => { if (!custom.keyEnv) return {}; try { const credentials = this.ctx.get("credentials"); const value = credentials?.resolve ? (await credentials.resolve(custom.keyEnv))?.value : process.env[custom.keyEnv]; return value ? { authorization: `Bearer ${value}` } : {}; } catch { return {}; } };
-    const voice = custom ? speechVoice({ url: custom.url, model: custom.model, voices: custom.voices, rate: Number(custom.rate) || 24000, auth: customKey, same: () => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(custom.url) }) : deepseekVoice({ auth: voiceAuth, ready: () => { if (Date.now() - keyedAt > 60000) void lookForKey(); return keyed; },
-      // Whether the words already go to DeepSeek to be thought about: then reading them there tells no one new.
-      same: () => String(speaking()?.provider ?? "").startsWith("deepseek") });
+    // Whether the words already go to DeepSeek to be thought about: then reading them there tells no one new.
+    const toDeepSeek = () => String(speaking()?.provider ?? "").startsWith("deepseek");
+    const own = deepseekVoice({ auth: voiceAuth, ready: () => { if (Date.now() - keyedAt > 60000) void lookForKey(); return keyed; }, same: toDeepSeek });
     // Why no voice is lent, for the page to say: here it can only be that DSH holds no DeepSeek key or account.
-    if (!custom) voice.why = () => "no-key";
-    const mind = openMind({ shared: { log: this.log, core: this.core, afterForget: () => this.directory ? forgetCopies(this) : null }, identity: this.identity, workers, judge: this.judge, models, hear, voice,
+    own.why = () => "no-key";
+    // A voice named in the settings file reads; otherwise DSH's own reading aloud, when that is on (DSH 0.2.3 and later), and Asteme's own reading
+    // through DeepSeek when it is not.
+    const voice = custom ? speechVoice({ url: custom.url, model: custom.model, voices: custom.voices, rate: Number(custom.rate) || 24000, auth: customKey, same: () => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(custom.url) })
+      : firstVoice(dshSpeech(this.ctx, { same: toDeepSeek }), own);
+    const mind = openMind({ shared: { log: this.log, core: this.core, afterForget: () => this.directory ? forgetCopies(this) : null }, identity: this.identity, workers, models, hear, voice,
       // The user can stop what is being thought about for them: that signal ends the call, as DSH stopping does.
       infer: Object.assign((purpose, prompt, tokens, stop, hooks) => { const sel = speaking(); return this.infer(agent, purpose, prompt, stop ? AbortSignal.any([this.abort.signal, stop]) : this.abort.signal, tokens, purpose === "asteme-think" ? (sel && !effort() ? { provider: sel.provider, model: sel.model } : sel) : this.selection(agent), hooks?.wrote ?? null); }, { reports: true }) });
     this.log.save("project-label:asteme", "Asteme");

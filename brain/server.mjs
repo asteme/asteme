@@ -66,31 +66,27 @@ const SHARED = [
   "back",
   "cancel",
   "save",
-  "stillTrue",
   "search",
   "values",
   "purpose",
-  "keepThis",
   "private",
   "forgetConfirm",
+  "forgetAlsoOne",
+  "forgetAlsoMany",
+  "forgetBackOne",
+  "forgetBackMany",
   "assistantName",
   "yourName",
-  "paused",
-  "tabMemory",
+  "tabNotebook",
   "talkManage",
   "talkWindow",
-  // How a memory's uses have gone, in the words the DSH panel uses for the same thing.
-  "useSoFar",
   "listComma",
-  "helpedOnce",
-  "helpedTimes",
-  "missedOnce",
-  "missedTimes",
-  "misplacedOnce",
-  "misplacedTimes",
-  "wasWrong",
-  "unusedOnce",
-  "unusedTimes",
+  // How a line of the notebook is dated, and how it changed, in the words the DSH panel uses for the same thing.
+  "lineSince",
+  "lineSinceUntil",
+  "lineBefore",
+  "earlierWording",
+  "history",
 ];
 const LANGUAGES = ["en", "ja", "zh", "de", "es", "fr", "pt", "ru"];
 const same = (a, b) => {
@@ -104,7 +100,7 @@ const same = (a, b) => {
 export const pageWords = (lang) =>
   Object.fromEntries(
     Object.entries({ ...copy.en, ...(copy[lang] ?? {}) }).filter(
-      ([k]) => k.startsWith("brain") || k.startsWith("kind_") || k.startsWith("idle_") || SHARED.includes(k),
+      ([k]) => k.startsWith("brain") || k.startsWith("kind_") || k.startsWith("work_") || SHARED.includes(k),
     ),
   );
 export const fillPage = (page, { lang = "en", token = "", host = {}, theme = "" } = {}) =>
@@ -292,10 +288,6 @@ export function serve(mind, { port = 4170, token = randomBytes(18).toString("bas
       if (req.method === "POST" && url.pathname === "/api/change") {
         const b = await body(req);
         return json(res, 200, await mind.change(b.id, b.revision, b.what));
-      }
-      if (req.method === "POST" && url.pathname === "/api/settle") {
-        const b = await body(req);
-        return json(res, 200, mind.settle(b.a, b.b, b.keep));
       }
       if (req.method === "POST" && url.pathname === "/api/self") return json(res, 200, mind.self(await body(req)));
       if (req.method === "POST" && url.pathname === "/api/look") return json(res, 200, mind.look(await body(req)));

@@ -82,7 +82,7 @@ export async function writeExport(host, kind, { locale = "en", to } = {}) {
     const report = timed("report", () => host.core.report(host.log.now(), { native, exportMs: took,
       // Where it runs, and how the embedding process has been doing.
       env: { node: process.versions.node, ...(process.versions.electron ? { electron: process.versions.electron } : {}), platform: `${process.platform} ${process.arch}`, talking: !!host.brain },
-      ...(host.embedder?.stats ? { embedding: host.embedder.stats() } : {}), ...(host.hostVersion ? { hostVersion: host.hostVersion } : {}), config: publicConfig(host.config), judge: host.judge ? { model: host.judge.model, mode: host.config.judgeMode } : null }));
+      ...(host.embedder?.stats ? { embedding: host.embedder.stats() } : {}), ...(host.hostVersion ? { hostVersion: host.hostVersion } : {}), config: publicConfig(host.config) }));
     // Beside the report goes what a diagnosis reads, not the whole store: see exportEvidence. The complete copy is its own export.
     const evidence = timed("evidence", () => JSON.stringify(host.core.exportEvidence()));
     // The times are written into the report after they are known: the report was made before the evidence was.
@@ -192,7 +192,8 @@ export async function reveal(host, target, { spawn, platform = process.platform 
 }
 
 // What a reset keeps: how the plugin is set up, never anything that was said.
-const KEPT_STATE = ["settings", "secret:", "installation", "last-model", "call-tokens", "excluded-sessions"];
+// What the person chose (a conversation kept private, private by default, a project left out or kept to itself) is not memory, and stays.
+const KEPT_STATE = ["settings", "secret:", "installation", "last-model", "call-tokens", "excluded-sessions", "private:", "private-default:", "project-off:", "project-wall:"];
 /**
  * Starts over. Every memory, every stored message, every copy and every
  * export beside the store is removed; settings stay. Conversations already in
@@ -207,10 +208,10 @@ export async function resetAll(host) {
     for (const name of await readdir(root).catch(() => [])) { await rm(join(root, name), { recursive: true, force: true }); copies++; }
   }
   host.core._vectors?.clear(); host.core._intact = null;
-  host.readings?.clear?.(); host.retries?.clear?.();
+  host.retries?.clear?.();
   host.lastError = null; host.notice = null;
   host.core.note?.("reset", { copies });
-  return { memories: removed.experience ?? 0, records: removed.events ?? 0, copies, elsewhere: host.config.exportDirectory ? resolve(host.config.exportDirectory) : null };
+  return { memories: (removed.page ?? 0) + (removed.experience ?? 0), records: removed.events ?? 0, copies, elsewhere: host.config.exportDirectory ? resolve(host.config.exportDirectory) : null };
 }
 
 const DIALOG = {
@@ -286,6 +287,13 @@ export async function importFrom(host, { path, content, backup } = {}) {
   return plain({ ...result, backup: before.name });
 }
 
+// How much a store remembers: the lines of its notebook; a store of cards (0.13) that has no notebook yet, its cards.
+function linesIn(db) {
+  let pages = [];
+  try { pages = db.prepare("SELECT data FROM page").all(); } catch { /* no notebook in this store */ }
+  if (pages.length) return pages.reduce((n, r) => { try { return n + (JSON.parse(r.data).lines?.length ?? 0); } catch { return n; } }, 0);
+  try { return db.prepare("SELECT COUNT(*) AS n FROM experience").get().n; } catch { return 0; }
+}
 /**
  * Every memory kept beside this one: each assistant and user pair has its own
  * store and nothing is shared between them. Read-only; which one is in use is
@@ -302,7 +310,7 @@ export async function listPeople(host) {
         const row = db.prepare("SELECT data FROM state WHERE key LIKE 'profile:%' LIMIT 1").get();
         const profile = row ? JSON.parse(row.data) : {};
         out.push({ id: name, current: name === here, name: profile.name || "", userName: profile.userName || "",
-          memories: db.prepare("SELECT COUNT(*) AS n FROM experience").get().n });
+          memories: linesIn(db) });
       } finally { if (name !== here) db.close(); }
     } catch { /* not a store this version can read */ }
   }

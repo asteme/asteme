@@ -87,7 +87,7 @@
   font-size: var(--ast-text-sm);
 }
 .asteme-page .ast-said:empty { display: none; }
-.asteme-page .ast-said__mark { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ast-positive); }
+.asteme-page .ast-said__mark { flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--ast-positive); }
 
 /* On or off, always visible, and the way into settings. */
 .asteme-page .ast-power {
@@ -106,7 +106,7 @@
   cursor: pointer;
 }
 .asteme-page .ast-power:hover { background: var(--ast-fill-hover); }
-.asteme-page .ast-power__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ast-positive); }
+.asteme-page .ast-power__dot { width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--ast-positive); }
 .asteme-page .ast-power--off { color: var(--ast-warning); }
 .asteme-page .ast-power--off .ast-power__dot { border: var(--ast-stroke) solid var(--ast-warning); background: none; }
 
@@ -156,6 +156,7 @@
   min-width: 18px;
   padding: 0 5px;
   border-radius: 9px;
+  corner-shape: round;
   background: var(--ast-warning-fill);
   /* Sits inside a tab whose text may be muted, so it leans further toward the
      text color than --ast-warning does to stay readable in both themes. */
@@ -166,7 +167,7 @@
   line-height: 18px;
   text-align: center;
 }
-.asteme-page .ast-tab__flag { width: 6px; height: 6px; border-radius: 50%; background: var(--ast-warning); }
+.asteme-page .ast-tab__flag { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--ast-warning); }
 .asteme-page .ast-panel:focus { outline: none; }
 
 .asteme-page .ast-backbar { margin-block-start: var(--ast-space-2); border-block-end: 1px solid var(--ast-line); padding-block-end: var(--ast-space-1); }
@@ -215,7 +216,6 @@
 .asteme-page .ast-panel > .ast-notice + *,
 .asteme-page .ast-panel > .ast-search + *,
 .asteme-page .ast-panel > .ast-summary + * { margin-block-start: var(--ast-space-2); }
-.asteme-page .ast-panel > .ast-legend + * { margin-block-start: var(--ast-space-5); }
 .asteme-page .ast-panel > .ast-section + .ast-disc,
 .asteme-page .ast-panel > .ast-form + .ast-disc,
 .asteme-page .ast-account > .ast-section + .ast-disc { margin-block-start: var(--ast-space-5); }
@@ -335,6 +335,7 @@
   height: 20px;
   border: var(--ast-stroke) solid var(--ast-control-line);
   border-radius: 10px;
+  corner-shape: round;
   background: transparent;
   cursor: pointer;
   transition: background-color var(--ast-dur) var(--ast-ease), border-color var(--ast-dur) var(--ast-ease);
@@ -347,7 +348,7 @@
   width: 11px;
   height: 11px;
   border: var(--ast-stroke) solid var(--ast-control-line-hover);
-  border-radius: 50%;
+  border-radius: 50%; corner-shape: round;
   transform: translateY(-50%);
   transition: transform var(--ast-dur) var(--ast-ease), background-color var(--ast-dur) var(--ast-ease);
 }
@@ -393,8 +394,6 @@
 /* Confirm: the destructive-action pattern. Opens in place of the buttons. */
 .asteme-page .ast-confirm { padding: var(--ast-space-3); border: 1px solid var(--ast-danger-line); border-radius: var(--ast-radius-md); }
 .asteme-page .ast-confirm__msg { font-size: var(--ast-text-sm); overflow-wrap: anywhere; }
-.asteme-page .ast-queue { margin-block-start: var(--ast-space-1); padding-inline-start: var(--ast-space-3); border-inline-start: 1px solid var(--ast-line, currentColor); }
-.asteme-page .ast-queue > li + li { margin-block-start: var(--ast-space-1); }
 .asteme-page .ast-confirm__sure { display: flex; align-items: center; gap: var(--ast-space-2); margin-block-start: var(--ast-space-2); font-size: var(--ast-text-sm); cursor: pointer; }
 .asteme-page .ast-confirm__msg + .ast-confirm__msg,
 .asteme-page .ast-confirm__list + .ast-confirm__msg { margin-block-start: var(--ast-space-2); }
@@ -407,7 +406,7 @@
   height: 12px;
   border: var(--ast-stroke) solid var(--ast-line-strong);
   border-block-start-color: currentColor;
-  border-radius: 50%;
+  border-radius: 50%; corner-shape: round;
   animation: ast-spin 700ms linear infinite;
 }
 @keyframes ast-spin { to { transform: rotate(360deg); } }
@@ -468,7 +467,7 @@
 .asteme-page .ast-plain-list > li + li { margin-block-start: var(--ast-space-3); }
 .asteme-page .ast-plain-list.ast-soft > li + li { margin-block-start: var(--ast-space-1); }
 .asteme-page .ast-plain-list.ast-soft > li { padding-inline-start: var(--ast-space-3); position: relative; }
-.asteme-page .ast-plain-list.ast-soft > li::before { content: ""; position: absolute; inset-inline-start: 2px; inset-block-start: 0.7em; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.asteme-page .ast-plain-list.ast-soft > li::before { content: ""; position: absolute; inset-inline-start: 2px; inset-block-start: 0.7em; width: 3px; height: 3px; border-radius: 50%; corner-shape: round; background: currentColor; }
 .asteme-page * + .ast-plain-list { margin-block-start: var(--ast-space-2); }
 
 .asteme-page .ast-pre {
@@ -504,7 +503,7 @@
   width: var(--ast-star-box);
   height: calc(var(--ast-leading) * 1em);
 }
-.asteme-page .ast-star { display: block; border-radius: 50%; background: currentColor; }
+.asteme-page .ast-star { display: block; border-radius: 50%; corner-shape: round; background: currentColor; }
 .asteme-page .ast-star--easily { width: var(--ast-star-lg); height: var(--ast-star-lg); }
 .asteme-page .ast-star--sometimes { width: var(--ast-star-md); height: var(--ast-star-md); }
 .asteme-page .ast-star--rarely { width: var(--ast-star-sm); height: var(--ast-star-sm); }
@@ -527,7 +526,7 @@
   height: var(--ast-node);
   margin-block-start: var(--ast-mark-top);
   border: var(--ast-stroke) solid currentColor;
-  border-radius: 50%;
+  border-radius: 50%; corner-shape: round;
 }
 .asteme-page .ast-trace__mark--solid { background: currentColor; }
 .asteme-page .ast-trace__mark--hollow { border-color: var(--ast-control-line); }
@@ -600,33 +599,8 @@
 .asteme-page .ast-search .ast-glyph { position: absolute; inset-block-start: 50%; inset-inline-start: 10px; transform: translateY(-50%); color: var(--ast-text-muted); pointer-events: none; }
 .asteme-page .ast-search .ast-input { padding-inline-start: 34px; }
 .asteme-page .ast-summary { color: var(--ast-text-muted); font-size: var(--ast-text-sm); }
-.asteme-page .ast-legend { display: flex; flex-wrap: wrap; gap: 2px var(--ast-space-4); color: var(--ast-text-muted); font-size: var(--ast-text-xs); }
-.asteme-page .ast-legend span { display: inline-flex; align-items: center; gap: 2px; }
 .asteme-page .ast-footnote { display: flex; align-items: center; gap: var(--ast-space-1) var(--ast-space-2); flex-wrap: wrap; color: var(--ast-text-muted); font-size: var(--ast-text-sm); }
 
-/* Verdict: one question, answered in place. */
-.asteme-page .ast-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ast-space-1) var(--ast-space-3); margin-block-start: var(--ast-space-2); font-size: var(--ast-text-sm); }
-.asteme-page .ast-verdict__ask { color: var(--ast-text-muted); }
-.asteme-page .ast-verdict__choices { display: inline-flex; flex-wrap: wrap; gap: var(--ast-space-1); }
-.asteme-page .ast-verdict__why { color: var(--ast-text-muted); }
-.asteme-page .ast-verdict--given { font-weight: var(--ast-weight-medium); }
-.asteme-page .ast-verdict--given .ast-link,
-.asteme-page .ast-verdict--given .ast-verdict__why { font-weight: var(--ast-weight-regular); }
-
-.asteme-page .ast-used__text { font-weight: var(--ast-weight-medium); }
-.asteme-page .ast-used__facts { display: grid; row-gap: 2px; font-size: var(--ast-text-sm); }
-.asteme-page .ast-used__facts > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: var(--ast-space-2); }
-.asteme-page .ast-used__facts dt { color: var(--ast-text-muted); }
-
-/* Questions waiting for the person. */
-.asteme-page .ast-questions { border-block: 1px solid var(--ast-line); }
-.asteme-page .ast-questions > li + li { border-block-start: 1px solid var(--ast-line); }
-.asteme-page .ast-question { padding-block: var(--ast-space-4); }
-.asteme-page .ast-question > * + * { margin-block-start: var(--ast-space-2); }
-.asteme-page .ast-question__ask { font-size: var(--ast-text-sm); color: var(--ast-text-muted); }
-.asteme-page .ast-question__text { font-weight: var(--ast-weight-medium); overflow-wrap: anywhere; }
-.asteme-page .ast-question__side { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ast-space-3); }
-.asteme-page .ast-question__side .ast-btn { flex: none; }
 
 /* The account of one memory. */
 .asteme-page .ast-account__head > * + * { margin-block-start: var(--ast-space-2); }
@@ -640,11 +614,6 @@
 .asteme-page .ast-account > .ast-section + .ast-section { margin-block-start: var(--ast-space-5); }
 .asteme-page .ast-account > .ast-account__head + .ast-section { margin-block-start: var(--ast-space-5); }
 
-.asteme-page .ast-scenes > li { position: relative; padding-inline-start: calc(var(--ast-star-box) + var(--ast-space-3)); overflow-wrap: anywhere; }
-.asteme-page .ast-scenes > li + li { margin-block-start: var(--ast-space-2); }
-.asteme-page .ast-scenes__mark { position: absolute; inset-inline-start: calc((var(--ast-star-box) - 6px) / 2); inset-block-start: calc((var(--ast-leading) * 1em - 6px) / 2); width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.asteme-page .ast-scenes__out { color: var(--ast-text-muted); }
-.asteme-page .ast-scenes__out .ast-scenes__mark { border: 1px solid currentColor; background: none; }
 
 .asteme-page .ast-history { display: grid; row-gap: var(--ast-space-2); font-size: var(--ast-text-sm); }
 .asteme-page .ast-history li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: var(--ast-space-3); }
@@ -701,8 +670,6 @@
 @container asteme (max-width: 420px) {
   .asteme-page .ast-tabs { gap: var(--ast-space-4); }
   .asteme-page .ast-history li { grid-template-columns: minmax(0, 1fr); }
-  .asteme-page .ast-question__side { flex-direction: column; align-items: stretch; gap: var(--ast-space-2); }
-  .asteme-page .ast-question__side .ast-btn { align-self: flex-start; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -783,3 +750,24 @@
 .ast-navlit { color: #e9b95c; transform-box: fill-box; transform-origin: center; animation: ast-navlit-in .5s ease-out; }
 @keyframes ast-navlit-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ast-navlit { animation: none; } }
+
+/* The notebook: what the last reply was given, the lines of a page, and a day of what Asteme did. */
+.asteme-page .ast-given-list { display: grid; gap: var(--ast-space-3); margin-block-start: var(--ast-space-2); }
+.asteme-page .ast-given__title { font-weight: var(--ast-weight-medium); }
+.asteme-page .ast-lines { display: grid; gap: var(--ast-space-1); margin-block-start: var(--ast-space-1); padding-inline-start: var(--ast-space-3); border-inline-start: 1px solid var(--ast-line, currentColor); }
+.asteme-page .ast-lines > li { overflow-wrap: anywhere; }
+.asteme-page .ast-lines__ended .ast-lines__text { color: var(--ast-text-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.asteme-page .ast-ended { flex: 1 1 100%; font-size: var(--ast-text-sm); overflow-wrap: anywhere; }
+.asteme-page .ast-ended__label { color: var(--ast-text-muted); }
+.asteme-page .ast-day + .ast-day { margin-block-start: var(--ast-space-5); }
+.asteme-page .ast-day__head { margin: 0; }
+.asteme-page .ast-day__sum { margin-block: 2px var(--ast-space-3); }
+.asteme-page .ast-asks > li > p + p { margin-block-start: 2px; }
+.asteme-page .ast-confirm__messages { list-style: none; padding-inline-start: 0; display: grid; gap: var(--ast-space-2); font-weight: var(--ast-weight-regular); }
+.asteme-page .ast-confirm__messages .ast-quote { display: block; margin-block-start: 2px; }
+
+/* Asteme's section in DSH's Session panel: the panel lays out the rows; only the switch is Asteme's own. */
+.asteme-panel-button { height: 22px; padding: 0 8px; border: 1px solid var(--dsw-alias-border-default, rgba(127,127,127,.35)); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.asteme-panel-button:hover:not(:disabled) { background: var(--dsw-alias-bg-hover, rgba(127,127,127,.12)); }
+.asteme-panel-button:disabled { opacity: .55; cursor: default; }
+.asteme-panel-button:focus-visible { outline: 2px solid var(--dsw-alias-border-focus, #4c8bf5); outline-offset: 1px; }

@@ -29,7 +29,7 @@ Una noche de cumpleaños: «Hoy es mi cumpleaños. Siento que se me acaba el tie
 
 # ASTEME
 
-Asteme es alguien con quien hablas, y el mismo cada vez. Recuerda lo que le dices junto con la situación a la que se aplica, trae un recuerdo de vuelta cuando esa situación se vuelve a presentar, y cambia lo que te viene a la mente según lo que dio usarlo.
+Asteme es alguien con quien hablas, y el mismo cada vez. Lleva su propio cuaderno sobre ti: lo que le dices, con fecha, y cada línea se apoya en las palabras que dijiste. Escribe el cuaderno después de cada conversación, lo corrige por sí mismo cuando algo cambia y trae a la mente las páginas que importan cuando hablas de ellas. Nadie tiene que cuidarlo.
 
 Funciona en tu ordenador. Todo lo que recuerda está en un solo archivo SQLite; lo que le entregas se guarda junto a ese archivo.
 
@@ -44,23 +44,27 @@ Los dos hablan, recuerdan y cumplen promesas sobre la misma maquinaria. Cada uno
 
 ## Qué tiene de distinto
 
-La memoria para un modelo de lenguaje es casi siempre una búsqueda: se trae el texto que se parece al mensaje y se pone delante del modelo. Asteme también empieza ahí, y se distingue por lo que ocurre alrededor.
+La memoria para un modelo de lenguaje es casi siempre una búsqueda: se trae el texto que se parece al mensaje y se pone delante del modelo. Asteme conserva esa búsqueda y se distingue por lo que guarda a su lado.
 
-**Lo que recuerda es la situación, no las palabras.** Una vez corregiste un memorando: «pon la decisión primero, la directora solo lee tres líneas». Días después pides una página para un inversor. No comparten ninguna palabra, pero es la misma situación (un lector con poco tiempo que tiene que decidir), y el recuerdo vuelve.
+**Lleva su propio cuaderno, y nadie lo cuida.** Una página por cada asunto de tu vida (dónde vives, tu trabajo, tu hija, cómo te gusta que te escriban el correo), con líneas fechadas. Después de una conversación escribe lo que querría saber la próxima vez; cuando está libre, relee las páginas que cambiaron contra lo que se ha dicho desde entonces y las corrige. Nada te espera: no hay cola de recuerdos que confirmar ni ningún «¿esto sigue siendo cierto?».
 
-**Lo que dijiste se encuentra tal como lo dijiste.** Junto a lo que ha aprendido, se buscan las propias conversaciones, en el idioma en que se mantuvieron. Una fecha, un número, el orden en que ocurrieron las cosas, lo que el propio Asteme te dijo el mes pasado: vuelven con las palabras que se usaron y con el día.
+**Lo que cambia se termina, no se borra, y el tiempo decide qué es ahora.** «Nos hemos vuelto a mudar a Osaka» termina ese día la línea sobre Fukuoka, con tus palabras, y la línea antigua queda como lo que era antes. Algo dicho antes no puede terminar nunca algo dicho después, prefiera lo que prefiera un modelo. «Estoy en Tokio hasta el viernes» vale hasta el viernes y luego pasa solo.
+
+**Cada línea termina en tus propias palabras.** Cada línea cita el mensaje en el que se apoya, y el código comprueba que la cita está de verdad en ese mensaje antes de escribir nada. Lo que dijiste sobre tu propia vida solo lo cambia lo que tú dices, no algo que el asistente te dijo a ti. Abre una línea y ves cada mensaje en el que se apoya, palabra por palabra, cuándo pasó a ser así, cuándo terminó y por qué, y cada versión de su página.
+
+**Lo que dijiste se encuentra tal como lo dijiste.** Junto al cuaderno, se buscan también las propias conversaciones, en el idioma en que se mantuvieron. Una fecha, un número, el orden en que ocurrieron las cosas, lo que el propio Asteme te dijo el mes pasado: vuelven con las palabras que se usaron y con el día.
 
 **Lo que le pides que respete se mantiene a la vista.** «Siempre que te pida una receta, comprueba si lleva cacahuetes». «Si estoy a punto de prometerle una fecha a un cliente, recuérdame que pregunte primero a Mira». Una petición así no se deja en manos de la memoria: está presente antes de cada respuesta, se te muestra y termina cuando tú lo dices.
 
-**Lo que dices cambia la memoria; cómo te lo tomaste, no.** Dile que un recuerdo está mal y se vuelve a examinar. Dile que uno no corresponde a cierto tipo de situación y se mantendrá fuera de situaciones así. Cuando algo hacía falta y no vino a la mente, aprende a recordarlo en ese caso. Hablarle con brusquedad no cambia nada: un recordatorio que pediste no se calla porque una vez resultó inoportuno. Nada se desvanece por ser antiguo, y nada se borra porque el almacén haya crecido.
+**Una respuesta no espera a la memoria.** Antes de una respuesta no se pregunta a ningún modelo: las páginas más cercanas, las peticiones y los turnos más cercanos de conversaciones anteriores se ponen delante tal como están, con fecha.
 
-**Cada recuerdo termina en tus propias palabras.** Cada uno conserva la frase exacta de la que salió. Abre un recuerdo y ves en qué se apoya, dónde se aplica, cada vez que se usó y cómo fue, y cada cambio que se le hizo. Si dices que algo está mal, tu palabra pesa más que la del modelo.
+**Lo privado se queda aparte.** Una línea sobre tu salud, tu dinero o cualquier otra cosa que no querrías que saliera sin que la pidas se guarda, y solo viene a la mente cuando tú mismo hablas de ese asunto.
 
 **Cumple promesas.** «Pregúntame otra vez en junio» se convierte en una promesa que Asteme sostiene por sí mismo, una sola vez o repetida, y habla primero cuando llega el momento.
 
 **Habla por su cuenta.** Algo que te inquietaba se le queda en la cabeza, sin hora fijada. Cuando vuelves al cabo de un rato puede preguntarte cómo fue, o no decir nada: eso lo decide por sí mismo, y lo que guarda lo ves tú y puedes retirarlo.
 
-**Muestra lo que recuerda.** Cada recuerdo es una estrella en un cielo detrás de la conversación, más brillante cuanto más ha servido. Agarra el cielo vacío y estarás entre ellas.
+**Muestra lo que recuerda.** Cada línea del cuaderno es una estrella en un cielo detrás de la conversación; las líneas de una misma página van juntas, las que están delante de la última respuesta brillan y las que ya no valen están tenues. Agarra el cielo vacío y estarás entre ellas.
 
 ## Pruébalo en un minuto
 
@@ -98,14 +102,15 @@ Luego abre `http://127.0.0.1:4173/?token=preview` en este ordenador (en PowerShe
 
 ## Cómo usarlo
 
-**Lo que necesita.** Node 22.13 o posterior. Un modelo de lenguaje: dentro de DeepSeek Harness, el que ya usas allí; por su cuenta o por MCP, cualquier punto de conexión compatible con OpenAI (una URL, un nombre de modelo y una clave). Unos 400 MB de dependencias, y en el primer uso se descarga una sola vez un modelo de embeddings de unos 120 MB (multilingual-e5-small; se guarda en `~/.cache/asteme/models` y se ejecuta en tu ordenador). La demo de arriba solo necesita Node.
+**Lo que necesita.** Node 22.13 o posterior (dentro de DeepSeek Harness, el Node del propio harness, que DSH 0.2.3 quiere en 24.22.3 o posterior). Un modelo de lenguaje: dentro de DeepSeek Harness, el que ya usas allí; por su cuenta o por MCP, cualquier punto de conexión compatible con OpenAI (una URL, un nombre de modelo y una clave). Unos 400 MB de dependencias, y en el primer uso se descarga una sola vez un modelo de embeddings de unos 120 MB (multilingual-e5-small; se guarda en `~/.cache/asteme/models` y se ejecuta en tu ordenador). La demo de arriba solo necesita Node.
 
 ### Dentro de DeepSeek Harness
 
 Instala el plugin `dsh-asteme` (Plugins → Añadir plugin; viene de npm, y DSH lo actualiza desde ahí). Durante la instalación, DSH pide permiso para ejecutar los scripts de instalación de tres paquetes de los que depende (onnxruntime-node, protobufjs, sharp); dáselo y continúa. Después **ASTEME** aparece en la barra lateral.
 
-- La conversación llena la pantalla. Los recuerdos se abren al lado; «Ajustes» trata de la conversación: cómo se ve, Asteme en sí (nombre, rostro, forma de hablar, ánimo), voz y pensamiento. «Memoria» trata de todo lo que recuerda: la búsqueda, las estrellas y, dentro de DSH, cada lugar donde se cuida la memoria. Los ajustes de memoria también están en los ajustes propios de DSH, dentro de Asteme.
-- El panel guarda lo que no pertenece a la conversación: revisión, memoria, actividad, carta, ajustes.
+- La conversación llena la pantalla. El cuaderno se abre al lado; «Ajustes» trata de la conversación: cómo se ve, Asteme en sí (nombre, rostro, forma de hablar, ánimo), voz y pensamiento. «Cuaderno» trata de todo lo que guarda: la búsqueda, las estrellas y, dentro de DSH, el panel. Los ajustes de memoria también están en los ajustes propios de DSH, dentro de Asteme.
+- El panel muestra lo que no pertenece a la conversación: la última respuesta (lo que tenía delante), el cuaderno, su actividad (lo que escribió, terminó y corrigió, y lo que el código rechazó), la carta y los ajustes. No hay nada en él que tú tengas que resolver.
+- Junto a cada conversación, en el panel de sesiones de DSH (DSH 0.2.3 y posterior), la sección de Asteme dice si la conversación se recuerda, con el interruptor, lo que tenía delante su última respuesta y las líneas escritas a partir de ella.
 - En las sesiones propias del harness el agente hace su trabajo como antes, con sus propias herramientas, y allí también habla Asteme: el mismo nombre, la misma forma de hablar, la misma memoria. La excepción es una sesión que el propio Asteme abre para encargar trabajo: esa sigue siendo DeepSeek Harness tal cual y no recibe nada de Asteme. La conversación con Asteme sigue a través de todas ellas, y Asteme puede hablar primero.
 
 ### Por su cuenta
@@ -118,7 +123,6 @@ Los ajustes se leen de `~/.asteme/brain.json` (o de la ruta en `ASTEME_CONFIG`).
 
 ```json
 { "model": { "url": "https://your-endpoint/v1", "name": "your-model", "keyEnv": "YOUR_KEY_ENV" },
-  "judge": { "keyEnv": "YOUR_JUDGE_KEY_ENV" },
   "workers": { "dsh": { "command": "dsh", "args": ["acp"], "about": "an agent with files and a shell" } },
   "store": "~/.asteme/memory.sqlite", "port": 4170, "language": "en" }
 ```
@@ -135,7 +139,7 @@ ASTEME_LLM_URL=https://your-endpoint/v1 ASTEME_LLM_KEY=... ASTEME_LLM_MODEL=... 
 node standalone/mcp.mjs
 ```
 
-Un servidor MCP sobre stdio. El agente llama a `asteme_recall` con cada mensaje del usuario antes de responder y a `asteme_observe` con su respuesta después.
+Un servidor MCP sobre stdio. El agente llama a `asteme_recall` con cada mensaje del usuario antes de responder y a `asteme_observe` con su respuesta después; `asteme_rest`, cuando la conversación se detiene, escribe el cuaderno y corrige las páginas que cambiaron.
 
 ### Como biblioteca
 
@@ -150,51 +154,54 @@ await brain.rest();                                                // when idle
 
 ## La conversación
 
-- **El principio.** Un almacén nuevo, o uno borrado del todo, todavía no tiene a nadie dentro. Una vez, antes de la conversación, pide un nombre, cómo llamarte y cómo hablarte (cualquiera de las tres cosas puede quedarse vacía, o saltarse todo) y entonces se le despierta. Que lo despierten y le den un nombre es su primer recuerdo: esa estrella cae en el cielo vacío, se queda en su centro como la más brillante, y después habla primero.
-- **Estrellas.** Una estrella es un recuerdo; los más nuevos están cerca del centro, los más antiguos lejos, y los que más han servido brillan más. Arrastra el cielo vacío, pellizca o haz doble clic para entrar; arrastra para mover, usa la rueda para avanzar entre ellas (y retroceder, hasta donde llega el cielo) y Mayús+arrastrar para girar. Por mucho que se haya girado, un tirón sigue moviendo lo que está bajo la mano; `0` o «Nivelar el cielo» lo pone derecho otra vez. Lo que se aprende de nuevo cae al cielo como una estrella fugaz (esto se puede desactivar).
+- **El principio.** Un almacén nuevo, o uno borrado del todo, todavía no tiene a nadie dentro. Una vez, antes de la conversación, pide un nombre, cómo llamarte y cómo hablarte (cualquiera de las tres cosas puede quedarse vacía, o saltarse todo) y entonces se le despierta. Que lo despierten y le den un nombre es la primera línea de su cuaderno: esa estrella cae en el cielo vacío, se queda en su centro, y después habla primero.
+- **Estrellas.** Una estrella es una línea del cuaderno, y las líneas de una misma página van juntas; lo más nuevo está cerca del centro, lo más antiguo lejos. Lo que le pediste que respete y lo que está por llegar brillan más, y una línea que ya no vale está tenue. Arrastra el cielo vacío, pellizca o haz doble clic para entrar; arrastra para mover, usa la rueda para avanzar entre ellas (y retroceder, hasta donde llega el cielo) y Mayús+arrastrar para girar. Por mucho que se haya girado, un tirón sigue moviendo lo que está bajo la mano; `0` o «Nivelar el cielo» lo pone derecho otra vez. Lo que se aprende de nuevo cae al cielo como una estrella fugaz (esto se puede desactivar).
 - **Búsqueda.** Escribe en el cuadro de búsqueda y las estrellas que coinciden vienen hacia él, de una en una, en un arco suelto. La rueda o ↑↓ avanza entre ellas, Intro o un clic abre una, y el resto se queda tenue en el cielo.
-- **Un recuerdo.** Abre una estrella para ver sus palabras, en qué se apoya, cuándo se aprendió, y para decir que sigue siendo cierto, que ya no lo es, ponerlo en pausa u olvidarlo con sus fuentes.
+- **Una línea.** Abre una estrella para ver sus palabras, cada mensaje en el que se apoya (entero), cuándo pasó a ser así, cuándo y por qué terminó, cómo cambió su página, y para hacerlo olvidar con los mensajes en los que se apoya. Corregirla se hace diciéndolo en la conversación.
 - **Promesas.** Una promesa es una línea bajo la respuesta que la hizo, la próxima vez en la cabecera, y se puede cancelar diciéndolo.
 - **Respuestas y reacciones.** Cualquier mensaje se puede responder en el sitio; Asteme puede poner un emoji en el tuyo, y tú puedes poner uno en el suyo.
 - **Marcas de lectura.** Cada lado puede ver cuándo lo leyó el otro. Se pueden desactivar en ambos sentidos.
 - **Retirar un mensaje.** Un mensaje tuyo se puede retirar; lo que Asteme dijo en respuesta se va con él, y el trabajo que encargó por causa de él se reclama.
 - **Archivos.** Añade, pega o suelta hasta seis archivos en un mensaje. Los archivos de texto se leen; una imagen se mira cuando el modelo puede ver imágenes; un PDF o cualquier otra cosa se pasa a un trabajador cuando hace falta.
-- **Voz.** Las respuestas se pueden leer en voz alta con la voz de DeepSeek cuando el harness tiene una clave de DeepSeek; las palabras leídas se envían a DeepSeek. Lo que se lee son las palabras, no los id ni los códigos largos.
-- **Mientras estabas en otra parte.** Cuando Asteme ha dicho algo que no has visto, se enciende una estrella de su icono en la barra lateral del harness, y una pestaña del navegador lo cuenta en su título. Abrir Asteme puede llevar a la conversación o a lo que espera en la memoria; eso se elige en los ajustes del panel.
+- **Voz.** Las respuestas se pueden leer en voz alta con la voz de DeepSeek cuando el harness tiene una clave de DeepSeek o una sesión de cuenta iniciada; las palabras leídas se envían a DeepSeek. Donde la lectura en voz alta propia de DSH está activada (DSH 0.2.3 y posterior, en Plugins), Asteme lee a través de ella, con la voz elegida allí. Lo que se lee son las palabras, no los id ni los códigos largos.
+- **Mientras estabas en otra parte.** Cuando Asteme ha dicho algo que no has visto, se enciende una estrella de su icono en la barra lateral del harness, y una pestaña del navegador lo cuenta en su título. Abrir Asteme puede llevar a la conversación o a la última respuesta y al cuaderno; eso se elige en los ajustes del panel.
 
 ## Cómo funciona
 
 ```mermaid
 flowchart LR
-  M[Your message] --> R[Recall by situation]
-  R --> A[Decide what belongs in the reply]
-  A --> P[Reply]
-  P --> O[Read how it went from what you say next]
-  O --> S[Look back while idle: reread, compare, draw lessons]
-  S --> R
-  O --> R
+  M[Tu mensaje] --> F[Páginas más cercanas, peticiones y turnos anteriores: sin llamada al modelo]
+  F --> P[Respuesta]
+  P --> W[Escribir el cuaderno: líneas fechadas que citan tus palabras]
+  W --> I[Cuando está libre: releer las páginas cambiadas contra lo dicho desde entonces y corregirlas]
+  I --> F
 ```
 
-Antes de una respuesta, el mensaje trae lo más cercano a él por significado: recuerdos y turnos de conversaciones anteriores tal como se dijeron. Una llamada al modelo lee la situación y decide cuáles corresponden. Después de la respuesta, el intercambio se lee hacia la memoria, y tu frase se guarda como base de lo que se aprenda. Más tarde, lo que escribes a continuación se lee para saber qué dices sobre un recuerdo que se usó: que está mal o que no corresponde ahí. Eso lo cambia; que estuvieras satisfecho, no. Cuando está libre, relee los intercambios que destacaron (una corrección, una sorpresa, una promesa), compara recuerdos que pueden contradecirse o decir dos veces lo mismo (y entonces se queda con uno) y saca lecciones de ocasiones distintas.
+Antes de una respuesta, se ponen delante del modelo que responde, con fecha, las páginas más cercanas al mensaje (por significado, con un pequeño modelo de embeddings en tu ordenador), las peticiones vigentes y los turnos más cercanos de conversaciones anteriores. No se pregunta a ningún modelo que elija. Después de la respuesta, el modelo escribe el cuaderno con lo que se acaba de decir: líneas añadidas, líneas terminadas el día en que algo cambió, líneas corregidas. Cuando está libre, relee cada página que cambió contra lo que se ha dicho desde entonces y la corrige: un final que se pasó por alto, una línea que dice más que su mensaje, una preferencia dada a la persona equivocada, un estado temporal cuyo día ya pasó, dos líneas que dicen lo mismo.
 
-El código nunca decide qué significa algo. Comprueba la estructura: que una cita sea exacta, que un id exista, que una revisión no se haya movido. El significado queda para el modelo, y todo lo que el modelo escribe tiene que apuntar a un registro guardado.
+El código nunca decide qué significa algo. Sujeta lo que el modelo escribe a las palabras: una cita tiene que estar en el mensaje que nombra; lo que termina o corrige una línea no puede haberse dicho antes de aquello en lo que la línea se apoya; una petición vigente solo se crea y se termina con tus propias palabras; una línea hecha de tus propias palabras solo cambia por las tuyas; lo que se dice en un proyecto que se guarda para sí no cambia nada fuera de él; y de un mensaje retirado mientras el modelo escribe, no se escribe. Lo que no pasa una comprobación se rechaza, y el rechazo se cuenta con su motivo.
+
+Medido en seis vidas cortas contadas a lo largo de meses (`eval/lifelong.mjs`), sin que nadie tocara la memoria, esta versión respondió bien 15 de 15 preguntas en inglés y 13 de 15 en japonés, y no dejó nada para que una persona lo resolviera; dos pasadas de la memoria anterior (tarjetas separadas, como las guardaban las compilaciones 0.13) respondieron 26 de 30 y 21 de 30, y dejaron 9 cosas para que una persona las resolviera. En 60 preguntas de LongMemEval, el cuaderno respondió 51, frente a 46 al buscar solo en las conversaciones. Los detalles están en `eval/README.md`.
 
 **El trabajo recurrente está separado.** Una promesa repetida de Asteme («cada mañana», «cada viernes a las cinco») la sostiene Asteme, con la hora guardada en su propio almacén: no se registra en las tareas programadas de DeepSeek Harness y no aparece en la lista del harness. Solo se le pide al harness cuando de verdad hay que hacer trabajo a esa hora. Cuando una promesa así está esperando, Asteme arranca junto con el harness, de modo que la hora llega aunque su página no se abra nunca.
 
 ## Tus datos
 
-- Todo está en un archivo SQLite en tu máquina; los archivos que entregas se guardan junto a él. No hay telemetría. Solo llega a la red para los puntos de conexión de modelo que configures, para un juez o una voz opcionales, y una vez para descargar el modelo local de embeddings.
+- Todo está en un archivo SQLite en tu máquina; los archivos que entregas se guardan junto a él. No hay telemetría. Solo llega a la red para los puntos de conexión de modelo que configures, para una voz opcional, y una vez para descargar el modelo local de embeddings.
 - **Exportar e importar** una copia completa, conversaciones incluidas. Importar añade lo que falta y nunca sobrescribe.
-- **Un diario**: un archivo Markdown por mes con lo que se dijo, lo que sacó de ello y cómo fue.
+- **Un diario**: un archivo Markdown por mes con lo que se dijo, y lo que escribió en el cuaderno, terminó y corrigió.
 - **Copias de seguridad automáticas** una vez al día. Solo se adelgazan las copias antiguas, nunca lo que recuerda.
-- **Olvidar es de verdad**: olvidar un recuerdo con sus mensajes de origen los quita de todas las tablas, y una importación no puede traerlos de vuelta.
+- **Olvidar es de verdad**: olvidar una línea con los mensajes en los que se apoya los quita de todas las tablas y de cada versión guardada de cada página; una línea que esos mensajes habían terminado vuelve a valer, como si no se hubieran dicho; y una importación no puede traerlos de vuelta. Antes de confirmar, se te muestra cada mensaje que se va, cada otra línea que se va con ellos y cada línea que vuelve a valer.
 - **Una conversación privada** se recuerda como orden y recuentos, con las palabras fuera; nada de ella se lee hacia la memoria ni se trae desde ella.
-- **Los proyectos** pueden guardar para sí lo que se aprende en ellos, y un solo recuerdo se puede limitar a su proyecto.
+- **Una línea privada** (salud, dinero, cualquier cosa que no querrías que saliera sin que la pidas) se guarda, y solo se pone delante de una respuesta cuando tu mensaje habla de ese asunto; una copia hecha para un informe de desarrollo deja fuera sus palabras.
+- **Los proyectos** pueden guardar para sí lo que se dice en ellos (no se muestra en ningún otro sitio y no cambia nada fuera) o quedarse fuera de la memoria del todo.
+- **Desde una versión anterior** (0.12, o una compilación 0.13): sus recuerdos se llevan al cuaderno una vez, al abrir, sin preguntar a ningún modelo: cada uno se convierte en una línea fechada que se apoya en las mismas palabras. Uno que habías puesto en pausa se queda fuera; uno que habías limitado a su proyecto sigue allí.
 
 ## Límites, hoy
 
 - Temprano. El comportamiento todavía puede cambiar entre versiones.
-- Una respuesta puede esperar a la memoria: leer la situación y elegir de ella es una llamada al modelo, y con un modelo de razonamiento tarda de diez a veinte segundos, a veces más. Un modelo de decisión pequeño (el juez) puede ocupar ese lugar cuando se configura, y entonces la respuesta ya no lo espera.
+- El cuaderno lo escribe un modelo. El código lo sujeta a las palabras (citas, orden temporal, tus palabras para las peticiones y para tu propia vida), y nada se borra a menos que tú lo olvides; pero un modelo que lee mal puede escribir una línea equivocada, y se queda hasta que algo dicho después muestre lo contrario. Cada cambio se lista, con su motivo, en Actividad.
+- Lo medido son vidas cortas contadas a lo largo de meses y LongMemEval; todavía no años de uso real de una persona.
 - Una imagen entregada a la conversación se mira cuando el modelo puede ver imágenes; los demás archivos que no son texto (un PDF, una grabación) no los lee Asteme mismo: se los pasa a DSH con su ruta cuando el trabajo necesita abrirlos.
 - Leer en voz alta usa solo una voz prestada (las voces instaladas en el ordenador no se usan). Un servicio de voz propio (uno compatible con OpenAI, o un servidor local) se ajusta en el archivo de ajustes; todavía no hay pantalla para ello.
 - Las pruebas y la compilación del plugin se ejecutan en Windows, macOS y Linux en CI. A ojo, se ha usado en Windows y se ha revisado en Linux; macOS todavía no lo ha mirado una persona.

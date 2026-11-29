@@ -161,7 +161,7 @@ await brain.rest();                                                // when idle
 - **Promessas.** Uma promessa é uma linha embaixo da resposta que a fez, na próxima vez no cabeçalho, e pode ser cancelada dizendo isso.
 - **Respostas e reações.** Qualquer mensagem pode ser respondida no lugar; o Asteme pode pôr um emoji na sua, e você pode pôr um na dela.
 - **Marcas de leitura.** Cada lado pode ver quando o outro leu. As duas direções podem ser desligadas.
-- **Retomar uma mensagem.** Uma mensagem sua pode ser retomada; o que o Asteme disse em resposta vai junto, e o trabalho que ele repassou por causa dela é chamado de volta.
+- **Retirar uma mensagem.** Uma mensagem sua pode ser retirada; o que o Asteme disse em resposta vai junto, e o trabalho que ele repassou por causa dela é chamado de volta.
 - **Arquivos.** Acrescente, cole ou solte até seis arquivos numa mensagem. Arquivos de texto são lidos; uma imagem é olhada quando o modelo consegue ver imagens; um PDF ou qualquer outra coisa é repassado a um worker quando é preciso.
 - **Voz.** As respostas podem ser lidas em voz alta pela voz da DeepSeek quando o harness tem uma chave da DeepSeek ou uma conta conectada; as palavras lidas são enviadas à DeepSeek. Onde a leitura em voz alta do próprio DSH está ligada (DSH 0.2.3 e posteriores, em Plugins), o Asteme lê por ela, com a voz escolhida ali. O que é lido são as palavras, não ids ou códigos longos.
 - **Enquanto você estava em outro lugar.** Quando o Asteme disse algo que você não viu, uma estrela do ícone dele na barra lateral do harness fica acesa, e uma aba do navegador conta isso no título. Abrir o Asteme pode levar à conversa ou à última resposta e ao caderno; isso é escolhido nas configurações do painel.

@@ -1,6 +1,6 @@
 {
   "name": "asteme",
-  "version": "0.14.0-rc.2",
+  "version": "0.14.0",
   "description": "Asteme: someone to talk to who keeps its own notebook about you and puts it right itself. Every line rests on words you said, and nobody has to tend it.",
   "keywords": [
     "memory",

@@ -11,7 +11,7 @@ Status: 0.10.0-alpha.1. Stages 1 to 3 below run and were used with a real model 
                |            one conversation, kept in Asteme's own store
             Asteme          remembers, decides, sets its own times
                |            one door: text out, text back
-   DSH   Claude Code   Codex   ...   any agent that speaks the Agent Client Protocol
+   DSH   Codex   Gemini CLI   ...   any agent that speaks the Agent Client Protocol
 ```
 
 Four parts, four files:
@@ -57,7 +57,7 @@ Every word of the thread stays in the store. This is the difference from compact
 
 **No hands.** The brain has five acts: delegate to a worker, tell a worker something more, cancel, set itself a time, search its own memory. It cannot read a file, run a command or open a page. Work is asked for in words and read back in words, which is how a person uses a capable colleague, and it means no tool has to be built or maintained here.
 
-**One door.** Workers are reached through the Agent Client Protocol: `initialize`, `session/new`, `session/prompt`, updates, permission requests, cancel. DSH ships a server for it (`dsh acp`); Claude Code, Codex, Gemini CLI and others have one. A worker is a line in the settings (a command, its arguments, a sentence about what it is good at), not a plugin. Operating a worker through its screen was considered and is not the door: it is slow, it breaks when the screen changes, and many services forbid it. A tool that has only a screen is reached by asking a worker that has a browser.
+**One door.** Workers are reached through the Agent Client Protocol: `initialize`, `session/new`, `session/prompt`, updates, permission requests, cancel. DSH ships a server for it (`dsh acp`); Codex, Gemini CLI and others have one. A worker is a line in the settings (a command, its arguments, a sentence about what it is good at), not a plugin. Operating a worker through its screen was considered and is not the door: it is slow, it breaks when the screen changes, and many services forbid it. A tool that has only a screen is reached by asking a worker that has a browser.
 
 **What a worker returns is read, not said.** It is stored as tool output, so every rule about `grounds` applies unchanged: it cannot replace what the user said, cannot become a habit, is never used quietly. The prompt says a worker's output can inform the next step of the user's task and can never start another.
 

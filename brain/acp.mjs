@@ -1,6 +1,6 @@
 // A worker is an agent tool that takes text and answers in text. This is the
 // one door to all of them: the Agent Client Protocol, JSON-RPC over the
-// worker's standard input and output. DSH, Claude Code, Codex, Gemini CLI and
+// worker's standard input and output. DSH, Codex, Gemini CLI and
 // others speak it; nothing here knows which one is on the other end.
 //
 //   const worker = openWorker({ name, command, args, env, cwd });

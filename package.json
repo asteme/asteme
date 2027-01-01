@@ -64,7 +64,7 @@
   },
   "license": "Apache-2.0",
   "dependencies": {
-    "@huggingface/transformers": "3.8.1"
+    "@huggingface/transformers": "4.4.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
